@@ -159,6 +159,10 @@ export async function handleAccount(request, path, readJson) {
   if (!moods.has(mood) || Math.abs(Date.now() - timestamp) > 2 * 86_400_000) {
     return [400, { message: 'Choose how you feel today.' }];
   }
-  await database('stillpoint_feelings', { on_conflict: 'user_id,day' }, 'POST', { user_id: id, day, mood });
-  return [200, {}];
+  const [saved] = await database('stillpoint_feelings', { on_conflict: 'user_id,day' }, 'POST',
+    { user_id: id, day, mood }, true);
+  if (!saved || saved.user_id !== id || saved.day !== day || saved.mood !== mood) {
+    throw new Error('Daily feeling save did not return the expected row');
+  }
+  return [200, { feeling: { day: saved.day, mood: saved.mood } }];
 }

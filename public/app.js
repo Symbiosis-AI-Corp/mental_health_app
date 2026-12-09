@@ -209,9 +209,9 @@ async function loadFeelings(identity) {
       return row;
     }));
     historyStatus.textContent = feelings.length ? '' : 'Your saved feelings will appear here.';
-  } catch {
+  } catch (error) {
     if (accountSession === identity && revision === historyRevision) {
-      historyStatus.textContent = 'Couldn’t load daily feelings. Reopen Profile to try again.';
+      historyStatus.textContent = 'Couldn’t load daily feelings. ' + error.message;
     }
   }
 }
@@ -228,8 +228,8 @@ saveFeeling.addEventListener('click', async () => {
       dailyStatus.textContent = 'Saved to your daily feelings.';
       if (!profile.hidden) await loadFeelings(identity);
     }
-  } catch {
-    if (accountSession === identity) dailyStatus.textContent = 'Couldn’t save today’s feeling. Try again.';
+  } catch (error) {
+    if (accountSession === identity) dailyStatus.textContent = 'Couldn’t save today’s feeling. ' + error.message;
   } finally {
     if (accountSession === identity) {
       savingFeeling = false;
