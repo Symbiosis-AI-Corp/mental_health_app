@@ -49,21 +49,36 @@ async function userIdFor(request) {
   }
 }
 
-async function database(table, params, method = 'GET', row) {
+async function database(table, params, method = 'GET', row, returnRow = false) {
   const url = new URL('/rest/v1/' + table, supabaseUrl);
   url.search = new URLSearchParams(params);
   const headers = { apikey: supabaseKey };
   if (supabaseKey.startsWith('eyJ')) headers.Authorization = 'Bearer ' + supabaseKey;
   if (method === 'POST') {
     headers['Content-Type'] = 'application/json';
-    headers.Prefer = 'resolution=merge-duplicates,return=minimal';
+    headers.Prefer = 'resolution=merge-duplicates,return=' + (returnRow ? 'representation' : 'minimal');
   }
   const response = await fetch(url, {
     method, headers, body: row && JSON.stringify(row), redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error('Account storage request failed');
-  return method === 'GET' ? response.json() : undefined;
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    console.warn('Account storage request failed', table, method, response.status, error?.code);
+    throw new Error('Account storage request failed');
+  }
+  return method === 'GET' || returnRow ? response.json() : undefined;
+}
+
+function publicProfile(row) {
+  return {
+    age: ageFromBirthDate(row.date_of_birth) ?? row.age,
+    gender: row.gender,
+    ethnicity: row.ethnicity,
+    name: row.name ?? '',
+    date_of_birth: row.date_of_birth ?? null,
+    region: regionFromEthnicity(row.ethnicity),
+  };
 }
 
 export async function handleAccount(request, path, readJson) {
@@ -85,14 +100,7 @@ export async function handleAccount(request, path, readJson) {
   if (path === '/api/account/profile') {
     if (request.method === 'GET') {
       const [row] = await database('stillpoint_profiles', { ...filter, limit: 1 });
-      return [200, { profile: row ? {
-        age: ageFromBirthDate(row.date_of_birth) ?? row.age,
-        gender: row.gender,
-        ethnicity: row.ethnicity,
-        name: row.name ?? '',
-        date_of_birth: row.date_of_birth ?? null,
-        region: regionFromEthnicity(row.ethnicity),
-      } : null }];
+      return [200, { profile: row ? publicProfile(row) : null }];
     }
     if (request.method === 'DELETE') {
       await database('stillpoint_profiles', filter, 'DELETE');
@@ -113,10 +121,11 @@ export async function handleAccount(request, path, readJson) {
     if (!genders.has(gender) || !ethnicities.has(ethnicity)) {
       return [400, { message: 'Choose gender and ethnicity from the profile options.' }];
     }
-    await database('stillpoint_profiles', { on_conflict: 'user_id' }, 'POST',
+    const [saved] = await database('stillpoint_profiles', { on_conflict: 'user_id' }, 'POST',
       { user_id: id, age: birthDate === undefined ? age : birthAge, gender, ethnicity,
-        region: regionFromEthnicity(ethnicity), name: name?.trim(), date_of_birth: birthDate });
-    return [200, {}];
+        region: regionFromEthnicity(ethnicity), name: name?.trim(), date_of_birth: birthDate }, true);
+    if (!saved || saved.user_id !== id) throw new Error('Profile save did not return the expected row');
+    return [200, { profile: publicProfile(saved) }];
   }
 
   if (request.method === 'GET') {

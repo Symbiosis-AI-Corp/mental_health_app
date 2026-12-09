@@ -23,6 +23,7 @@ let session;
 let accountSession = null;
 let accountProfile = {};
 let profileLoad;
+let profileMutation = false;
 let chosenMood = '';
 const profileStorage = document.querySelector('#profile-storage');
 const historySection = document.querySelector('#feeling-history');
@@ -121,26 +122,33 @@ profileForm.addEventListener('submit', async (event) => {
   details.age = age ?? (previous.date_of_birth ? null : Number(previous.age) || null);
   if (details.age !== null && (details.age < 16 || details.age > 120)) details.age = null;
   const identity = accountSession;
+  if (profileMutation || profileLoad) return;
+  profileMutation = true;
   setProfileBusy(true);
   try {
     if (identity) {
-      await accountRequest('profile', identity, 'PUT', details);
+      const { profile: saved } = await accountRequest('profile', identity, 'PUT', details);
       if (accountSession !== identity) return;
-      accountProfile = details;
+      accountProfile = saved;
     } else {
       localStorage.setItem(profileKey, JSON.stringify(details));
     }
     loadProfileForm();
     profileStatus.textContent = identity ? 'Profile saved to your account.' : 'Profile saved in this browser.';
-  } catch {
-    if (accountSession === identity) profileStatus.textContent = 'Couldn’t save your profile. Try again.';
+  } catch (error) {
+    if (accountSession === identity) profileStatus.textContent = 'Couldn’t save your profile. ' + error.message;
   } finally {
-    if (accountSession === identity) setProfileBusy(false);
+    if (accountSession === identity) {
+      profileMutation = false;
+      setProfileBusy(false);
+    }
   }
 });
 
 document.querySelector('#clear-profile').addEventListener('click', async () => {
   const identity = accountSession;
+  if (profileMutation || profileLoad) return;
+  profileMutation = true;
   setProfileBusy(true);
   try {
     if (identity) {
@@ -155,7 +163,10 @@ document.querySelector('#clear-profile').addEventListener('click', async () => {
   } catch {
     if (accountSession === identity) profileStatus.textContent = 'Couldn’t clear your profile. Try again.';
   } finally {
-    if (accountSession === identity) setProfileBusy(false);
+    if (accountSession === identity) {
+      profileMutation = false;
+      setProfileBusy(false);
+    }
   }
 });
 
@@ -230,6 +241,8 @@ saveFeeling.addEventListener('click', async () => {
 function changeAccount(identity) {
   const wasSignedIn = Boolean(accountSession);
   accountSession = identity;
+  profileLoad = undefined;
+  profileMutation = false;
   accountProfile = {};
   historyList.replaceChildren();
   historyStatus.textContent = '';
@@ -253,19 +266,32 @@ function changeAccount(identity) {
     : 'Guest profile details are saved in this browser. Sign in to save a profile and track your daily feelings.';
   loadProfileForm();
   setProfileBusy(Boolean(identity));
-  profileLoad = identity ? loadAccountProfile(identity) : undefined;
+  if (identity) {
+    refreshAccountProfile();
+    if (!profile.hidden) void loadFeelings(identity);
+  }
+}
+
+function refreshAccountProfile() {
+  if (!accountSession || profileLoad || profileMutation) return;
+  const identity = accountSession;
+  setProfileBusy(true);
+  profileStatus.textContent = 'Loading your account profile…';
+  const pending = loadAccountProfile(identity).finally(() => {
+    if (profileLoad === pending) profileLoad = undefined;
+  });
+  profileLoad = pending;
 }
 
 async function loadAccountProfile(identity) {
-  if (!profile.hidden) void loadFeelings(identity);
   try {
     const { profile: details } = await accountRequest('profile', identity);
     if (accountSession !== identity) return;
     accountProfile = details ?? {};
     loadProfileForm();
     setProfileBusy(false);
-  } catch {
-    if (accountSession === identity) profileStatus.textContent = 'Couldn’t load your account profile. Reload to try again.';
+  } catch (error) {
+    if (accountSession === identity) profileStatus.textContent = 'Couldn’t load your account profile. ' + error.message;
   }
 }
 
@@ -312,8 +338,12 @@ function showHomeRoute() {
   home.hidden = showProfile;
   setDisplayAdVisible(!showProfile);
   if (showProfile) {
-    loadProfileForm();
-    if (accountSession) void loadFeelings(accountSession);
+    if (accountSession) {
+      refreshAccountProfile();
+      void loadFeelings(accountSession);
+    } else {
+      loadProfileForm();
+    }
     document.querySelector('#profile-title').focus();
   } else if (location.hash === '#questionnaires') {
     const heading = document.querySelector('#questionnaires-title');
