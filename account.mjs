@@ -3,13 +3,19 @@ import { ageFromBirthDate, regionFromEthnicity } from './public/profile-details.
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY;
 const secretKey = process.env.CLERK_SECRET_KEY;
 const jwtKey = process.env.CLERK_JWT_KEY?.replaceAll('\\n', '\n');
-const appOrigin = new URL(process.env.APP_ORIGIN ?? 'http://127.0.0.1:' + (process.env.PORT ?? 3000)).origin;
+const appOrigin = process.env.APP_ORIGIN ? new URL(process.env.APP_ORIGIN).origin : null;
 const allowNativeSessions = process.env.CLERK_ALLOW_NATIVE_SESSIONS === 'true';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SECRET_KEY;
 const keyPayload = /^pk_(?:test|live)_([\w+/=-]+)$/.exec(publishableKey ?? '')?.[1];
 const clerkHost = keyPayload && /^([a-z0-9-]+(?:\.[a-z0-9-]+)+)\$$/i.exec(Buffer.from(keyPayload, 'base64').toString())?.[1];
 const issuer = clerkHost ? 'https://' + clerkHost : null;
+const authorizedParties = [
+  ...(appOrigin ? [appOrigin] : []),
+  ...(issuer === 'https://clerk.stillpoint-ai.app'
+    ? ['https://stillpoint-ai.app', 'https://www.stillpoint-ai.app']
+    : appOrigin ? [] : ['http://127.0.0.1:' + (process.env.PORT ?? 3000)]),
+];
 
 export const accountConfig = {
   enabled: Boolean(issuer && (secretKey || jwtKey) && supabaseUrl && supabaseKey),
@@ -40,11 +46,15 @@ async function userIdFor(request) {
   if (!token) return null;
   const { verifyToken } = await import('@clerk/backend');
   try {
-    const claims = await verifyToken(token, { secretKey, jwtKey, issuer, authorizedParties: [appOrigin] });
-    const trustedClient = claims.azp === appOrigin || (allowNativeSessions && claims.azp === undefined);
-    return claims.iss === issuer && trustedClient && claims.sid && typeof claims.sub === 'string' && claims.sub.startsWith('user_')
-      ? claims.sub : null;
-  } catch {
+    const claims = await verifyToken(token, { secretKey, jwtKey, issuer, authorizedParties });
+    const trustedClient = authorizedParties.includes(claims.azp) || (allowNativeSessions && claims.azp === undefined);
+    if (claims.iss === issuer && trustedClient && claims.sid && typeof claims.sub === 'string' && claims.sub.startsWith('user_')) {
+      return claims.sub;
+    }
+    console.warn('Account session rejected', !trustedClient ? 'origin' : 'session claims');
+    return null;
+  } catch (error) {
+    console.warn('Clerk session verification failed', error?.reason ?? error?.name);
     return null;
   }
 }
@@ -94,7 +104,11 @@ export async function handleAccount(request, path, readJson) {
   if (!routes[path]?.includes(request.method)) return [404, { message: 'Page not found.' }];
   if (!accountConfig.enabled) return [503, { message: 'Accounts are unavailable.' }];
   const id = await userIdFor(request);
-  if (!id) return [401, { message: 'Sign in to continue.' }];
+  if (!id) {
+    return [401, { message: request.headers.authorization
+      ? 'Your session could not be verified. Sign out and sign back in.'
+      : 'Sign in to continue.' }];
+  }
   const filter = { user_id: 'eq.' + id };
 
   if (path === '/api/account/profile') {
