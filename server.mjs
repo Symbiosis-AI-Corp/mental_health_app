@@ -11,6 +11,15 @@ const surveys = new Map([
   ['depression_moderate', ['dass', 'depression']],
   ['stress_moderate', ['dass', 'stress']],
 ]);
+const multiclassUpstream = new URL(process.env.SURVEY_MULTICLASS_API_URL ||
+  'https://kangleelab-modern-489345092369.northamerica-northeast2.run.app/surveys');
+const multiclassRoutes = new Set([
+  'anxiety_multiclass_v2',
+  'depression_multiclass',
+  'stress_multiclass',
+]);
+const multiclassModes = new Set(
+  Array.from(multiclassRoutes, (id) => id.replaceAll('_', '-')));
 const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
@@ -86,37 +95,42 @@ async function readJson(request) {
   }
 }
 
-async function forward(request, response, path) {
+async function forward(request, response, path, target, fallbackFile) {
   let body;
   if (request.method === 'POST') {
     const submission = await readJson(request);
     const supported = [...surveys.values()].some(([survey, mode]) =>
       submission?.survey === survey && submission?.mode === mode);
-    if (!supported || !submission.data || typeof submission.data !== 'object' ||
+    const multiclass = submission?.survey === 'dass_multiclass' &&
+      multiclassModes.has(submission.mode);
+    if ((!supported && !multiclass) || !submission.data || typeof submission.data !== 'object' ||
         Array.isArray(submission.data) || !Number.isFinite(submission.duration) || submission.duration < 0) {
       return send(response, 400, '{"message":"Invalid survey submission."}');
     }
+    if (multiclass) target = multiclassUpstream;
     body = JSON.stringify(submission);
   }
 
-  const endpoint = new URL(upstream.href);
-  endpoint.pathname = upstream.pathname.replace(/\/$/, '') + path;
+  const endpoint = new URL(target.href);
+  endpoint.pathname = target.pathname.replace(/\/$/, '') + path;
   try {
     const result = await fetch(endpoint, {
       method: request.method,
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body,
       redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(fallbackFile ? 5000 : 30_000),
     });
-    return send(response, result.status, JSON.stringify(await result.json()));
+    if (!fallbackFile || result.ok) {
+      return send(response, result.status, JSON.stringify(await result.json()));
+    }
   } catch (error) {
-    if (request.method === 'POST') {
-      console.warn('Cloud Run scoring request failed', error.cause?.code ?? error.name);
+    if (!fallbackFile) {
+      console.warn('Cloud Run survey request failed', error.cause?.code ?? error.name);
       return send(response, 502, '{"message":"The app could not reach the scoring service.","code":"SCORING_UNAVAILABLE"}');
     }
-    throw error;
   }
+  return send(response, 200, await readFile(fallbackFile));
 }
 
 export async function handleRequest(request, response, route) {
@@ -138,11 +152,17 @@ export async function handleRequest(request, response, route) {
       return send(response, 200, await readFile(asset), type);
     }
     const survey = path.slice('/api/survey/'.length);
-    if (request.method === 'GET' && path.startsWith('/api/survey/') && surveys.has(survey)) {
-      return await forward(request, response, '/survey/' + survey);
+    if (request.method === 'GET' && path.startsWith('/api/survey/')) {
+      if (multiclassRoutes.has(survey)) {
+        return await forward(request, response, '/survey/' + survey, multiclassUpstream);
+      }
+      if (surveys.has(survey)) {
+        const fallbackFile = new URL('./public/survey-definitions/' + survey + '.json', import.meta.url);
+        return await forward(request, response, '/survey/' + survey, upstream, fallbackFile);
+      }
     }
     if (request.method === 'POST' && path === '/api/results') {
-      return await forward(request, response, '/results');
+      return await forward(request, response, '/results', upstream);
     }
     return send(response, 404, '{"message":"Page not found."}');
   } catch (error) {

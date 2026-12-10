@@ -6,6 +6,11 @@ const assessments = [
   { id: 'depression_moderate', title: 'Depression symptoms', icon: '◐', tone: 'lilac', description: 'Check in on low mood, motivation, and enjoyment.' },
   { id: 'stress_moderate', title: 'Stress', icon: '✳', tone: 'peach', description: 'Consider tension, irritability, and how hard it has been to unwind.' },
 ];
+const severityAssessments = [
+  { ...assessments[0], id: 'anxiety_multiclass_v2', title: 'Anxiety severity' },
+  { ...assessments[1], id: 'depression_multiclass', title: 'Depression severity' },
+  { ...assessments[2], id: 'stress_multiclass', title: 'Stress severity' },
+];
 const home = document.querySelector('#home');
 const displayAd = document.querySelector('.display-ad');
 let adScript;
@@ -48,15 +53,21 @@ function button(label, action) {
   return node;
 }
 
-const cards = new Map(assessments.map((assessment) => {
+function assessmentCard(assessment) {
   const card = element('article', '', 'card ' + assessment.tone);
   const icon = element('span', assessment.icon, 'icon');
   icon.setAttribute('aria-hidden', 'true');
   card.append(icon, element('h3', assessment.title), element('p', assessment.description),
     button('Start questionnaire', () => open(assessment)));
+  return card;
+}
+
+const cards = new Map(assessments.map((assessment) => {
+  const card = assessmentCard(assessment);
   document.querySelector('#cards').append(card);
   return [assessment.id, card];
 }));
+document.querySelector('#severity-cards').append(...severityAssessments.map(assessmentCard));
 
 const moods = document.querySelectorAll('[data-mood]');
 for (const mood of moods) {
@@ -385,7 +396,7 @@ function loadQuestionnaire(id) {
   return promise;
 }
 
-for (const { id } of assessments) void loadQuestionnaire(id).catch(() => {});
+for (const { id } of [...assessments, ...severityAssessments]) void loadQuestionnaire(id).catch(() => {});
 
 function notice(message, role = 'status') {
   const node = element('p', message, 'notice');
@@ -497,7 +508,7 @@ function renderSurvey(active, survey, questions) {
           duration: (performance.now() - started) / 1000,
         }),
       });
-      if (session === active) renderResult(active.assessment, result);
+      if (session === active) renderResult(active.assessment, result, survey.survey_id);
     } catch (error) {
       if (session === active) status.textContent = error.message === 'SCORING_UNAVAILABLE'
         ? 'The scoring service couldn’t be reached. Your answers are still here. Try again once the connection is available.'
@@ -557,15 +568,31 @@ function resultDial(score) {
   return dial;
 }
 
-function renderResult(assessment, result) {
-  if (!Number.isFinite(result.positive) || result.positive < 0 || result.positive > 1) {
+function renderResult(assessment, result, surveyId) {
+  const multiclass = surveyId === 'dass_multiclass';
+  const probabilities = result.results;
+  const levels = ['Normal', 'Mild', 'Moderate', 'Severe', 'Extremely severe'];
+  const validProbability = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+  if (multiclass && (!Array.isArray(probabilities) || probabilities.length !== levels.length ||
+      !probabilities.every(validProbability) || !Number.isInteger(result.severity_level) ||
+      !levels[result.severity_level])) {
     throw new Error('Unexpected model result');
   }
-  const label = 'Model likelihood of moderate ' + assessment.title.toLowerCase();
+  if (!multiclass && !validProbability(result.positive)) throw new Error('Unexpected model result');
+  const score = multiclass ? Math.min(1, probabilities.slice(2).reduce((sum, value) => sum + value, 0)) : result.positive;
+  const label = multiclass ? 'Model likelihood of moderate or higher severity'
+    : 'Model likelihood of moderate ' + assessment.title.toLowerCase();
   setDisplayAdVisible(false);
-  const value = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 }).format(result.positive);
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
   const summary = element('div', '', 'result');
-  summary.append(element('p', label), resultDial(result.positive), element('strong', value));
+  if (multiclass) summary.append(element('p', 'Estimated severity: ' + levels[result.severity_level]));
+  summary.append(element('p', label), resultDial(score), element('strong', percent.format(score)));
+  if (multiclass) {
+    const breakdown = element('dl', '', 'severity-breakdown');
+    levels.forEach((level, index) => breakdown.append(
+      element('dt', level), element('dd', percent.format(probabilities[index]))));
+    summary.append(breakdown);
+  }
   title.textContent = assessment.title + ' result';
   panel.replaceChildren(summary, element('p', 'Use this result as a starting point for reflection. If these feelings are affecting your daily life, consider discussing them with a qualified healthcare professional.'),
     button('Retake questionnaire', () => open(assessment)));

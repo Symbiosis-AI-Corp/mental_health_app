@@ -17,8 +17,13 @@ const moods = [
   { id: 'stress_moderate', feeling: 'Stressed or overwhelmed', title: 'Stress' },
   { id: 'okay', feeling: 'Doing okay or unsure', title: '' },
 ] as const;
+const severityAssessments = [
+  { id: 'anxiety_multiclass_v2', title: 'Anxiety severity' },
+  { id: 'depression_multiclass', title: 'Depression severity' },
+  { id: 'stress_multiclass', title: 'Stress severity' },
+] as const;
 type Mood = typeof moods[number];
-type Assessment = Exclude<Mood['id'], 'okay'>;
+type Assessment = Exclude<Mood['id'], 'okay'> | typeof severityAssessments[number]['id'];
 type Profile = { age: number | null; gender: string; ethnicity: string; name?: string; date_of_birth?: string | null };
 type Feeling = { day: string; mood: Mood['id'] };
 type Question = {
@@ -222,11 +227,13 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
   const [survey, setSurvey] = useState<Definition>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
-  const [result, setResult] = useState<number>();
+  const [result, setResult] = useState<{ score: number; probabilities?: number[]; severity?: number }>();
+  const levels = ['Normal', 'Mild', 'Moderate', 'Severe', 'Extremely severe'];
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [started, setStarted] = useState(0);
-  const assessment = moods.find((mood) => mood.id === id)!;
+  const assessment = [...moods, ...severityAssessments].find((item) => item.id === id)!;
   const questions = survey?.pages.flatMap((page) => page.questions) ?? [];
   const savedAnswers = new Map<string, string>();
   const age = ageFromBirthDate(profile?.date_of_birth) ?? profile?.age;
@@ -270,11 +277,23 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
     setStatus('');
     try {
       const data = Object.fromEntries(entries);
-      const { positive } = await request<{ positive: number }>('results', {
+      const { positive, results: probabilities, severity_level: severity } = await request<{
+        positive: number; results: number[]; severity_level: number;
+      }>('results', {
         method: 'POST', data: { survey: survey.survey_id, mode: survey.survey_mode, data, duration: (Date.now() - started) / 1000 },
       });
-      if (!Number.isFinite(positive) || positive < 0 || positive > 1) throw new Error('The survey service returned an unexpected result.');
-      setResult(positive);
+      const validProbability = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
+      if (survey.survey_id === 'dass_multiclass') {
+        if (!Array.isArray(probabilities) || probabilities.length !== levels.length ||
+          !probabilities.every(validProbability) || !Number.isInteger(severity) || !levels[severity]) {
+          throw new Error('The survey service returned an unexpected result.');
+        }
+        const score = Math.min(1, probabilities.slice(2).reduce((sum, value) => sum + value, 0));
+        setResult({ score, probabilities, severity });
+      } else {
+        if (!validProbability(positive)) throw new Error('The survey service returned an unexpected result.');
+        setResult({ score: positive });
+      }
     } catch (error) {
       setStatus(message(error));
     } finally {
@@ -285,8 +304,12 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
   return <>
     <Text style={styles.title}>{assessment.title}</Text>
     {result !== undefined ? <View style={styles.hero}>
-      <Text style={styles.body}>Model likelihood of moderate {assessment.title.toLowerCase()}</Text>
-      <Text style={styles.title}>{new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(result)}</Text>
+      {result.severity !== undefined && <Text style={styles.label}>Estimated severity: {levels[result.severity]}</Text>}
+      <Text style={styles.body}>{result.probabilities ? 'Model likelihood of moderate or higher severity'
+        : 'Model likelihood of moderate ' + assessment.title.toLowerCase()}</Text>
+      <Text style={styles.title}>{percent.format(result.score)}</Text>
+      {result.probabilities?.map((value, index) =>
+        <Text key={levels[index]} style={styles.body}>{levels[index]}: {percent.format(value)}</Text>)}
       <Text style={styles.body}>If these feelings affect your daily life, consider discussing them with a qualified healthcare professional.</Text>
     </View> : survey ? <>
       <Text style={styles.body}>Answer based on how you felt over the past week. Submitting sends your answers to the survey service.</Text>
@@ -325,6 +348,7 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
     for (const { id } of moods) {
       if (id !== 'okay') void loadQuestionnaire(id).catch(() => {});
     }
+    for (const { id } of severityAssessments) void loadQuestionnaire(id).catch(() => {});
   }, [screen]);
 
   function go(next: typeof screen) {
@@ -433,6 +457,11 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         </View>
         <Text style={styles.heading}>{mood?.title ? 'Suggested questionnaire' : 'Questionnaires'}</Text>
         {ordered.map((item) => <View key={item.id} style={styles.card}>
+          <Text style={styles.heading}>{item.title}</Text>
+          <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
+        </View>)}
+        <Text style={styles.heading}>Severity questionnaires</Text>
+        {severityAssessments.map((item) => <View key={item.id} style={styles.card}>
           <Text style={styles.heading}>{item.title}</Text>
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}

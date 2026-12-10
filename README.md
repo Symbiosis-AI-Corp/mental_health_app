@@ -16,10 +16,11 @@ Open http://127.0.0.1:3000. Run `npm run check` to validate JavaScript syntax.
 | Environment variable | Purpose |
 | --- | --- |
 | `SURVEY_API_URL` | Override the upstream URL, including its `/surveys` prefix. Defaults to the legacy Kang Lee Lab Cloud Run service that runs the DASS models. |
+| `SURVEY_MULTICLASS_API_URL` | Optional override for the five-class DASS service, including its `/surveys` prefix. Defaults to the modern Kang Lee Lab Cloud Run service. |
 | `HOST` | Bind address. Defaults to `127.0.0.1`. Set to `0.0.0.0` for container hosting. |
 | `PORT` | Bind port. Defaults to `3000`. |
 
-The Node server serves the frontend and proxies survey and model requests. Question definitions come from `GET /surveys/survey/<id>`. The app sends `{ survey: "dass", mode, data, duration }` to `POST /surveys/results`. The mode is `anxiety`, `depression`, or `stress`. The answer object uses the definition's question IDs in order and contains integer values or integer strings. The model returns a numeric `positive` probability. Scoring requires Cloud Run and works independently of Clerk and Supabase.
+The Node server serves the frontend and proxies survey and model requests. Question definitions come from `GET /surveys/survey/<id>`. When Cloud Run cannot serve a definition promptly, the app uses the matching lab-surveys snapshot under `public/survey-definitions/`. Update these snapshots when the deployed model inputs change. The app sends `{ survey: "dass", mode, data, duration }` to `POST /surveys/results`. The mode is `anxiety`, `depression`, or `stress`. The answer object uses the definition's question IDs in order and contains integer values or integer strings. The model returns a numeric `positive` probability. Scoring requires Cloud Run and works independently of Clerk and Supabase.
 
 ## Accounts and daily feelings
 
@@ -36,6 +37,8 @@ Stillpoint uses Clerk for login and Supabase Postgres for account data, like the
 When signed in, select how you feel and choose **Save today’s feeling**. Saving updates the entry for the current local calendar day. **Profile** shows up to 30 recent entries and allows each to be deleted. Age, gender, and ethnicity are editable account profile fields. Existing guest profiles stay available in their original browser when signed out. Account profiles and daily entries are scoped to the Clerk user ID.
 
 Questionnaires reuse compatible age, gender, and region values from the profile and ask for any missing answers. The app sends those answers to the Cloud Run API as guest submissions. Saved feelings and profile ethnicity stay in account storage. Guests can continue using questionnaires and their browser profile without configuring accounts.
+
+The Severity questionnaires section offers separate 12-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
 
 For an existing database, run [the profile region migration](supabase/add-profile-region.sql) in Supabase before deploying a version with the region field. New databases can run the full setup SQL above.
 
