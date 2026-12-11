@@ -29,6 +29,8 @@ let accountSession = null;
 let accountProfile = {};
 let profileLoad;
 let profileMutation = false;
+let onboarding = false;
+let accountInitialized = false;
 let chosenMood = '';
 const profileStorage = document.querySelector('#profile-storage');
 const historySection = document.querySelector('#feeling-history');
@@ -99,6 +101,23 @@ function readProfile() {
   }
 }
 
+function finishOnboarding() {
+  onboarding = false;
+  history.replaceState(null, '', location.pathname + location.search);
+  showHomeRoute();
+  document.querySelector('#home-title').focus();
+}
+
+document.querySelector('#skip-profile').addEventListener('click', () => {
+  try {
+    localStorage.setItem(profileKey + '-skipped-' + (accountSession ?? 'guest'), '1');
+  } catch {
+    // Continue for this visit when browser storage is blocked.
+  }
+  finishOnboarding();
+});
+document.querySelector('#retry-profile').addEventListener('click', refreshAccountProfile);
+
 function loadProfileForm() {
   const details = readProfile();
   profileForm.elements.namedItem('name').value = details.name ?? '';
@@ -131,6 +150,7 @@ profileForm.addEventListener('submit', async (event) => {
   details.name = details.name.trim();
   details.date_of_birth ||= previous.date_of_birth ? null : undefined;
   details.age = age ?? (previous.date_of_birth ? null : Number(previous.age) || null);
+  details.region = details.ethnicity ? regionFromEthnicity(details.ethnicity) : undefined;
   if (details.age !== null && (details.age < 16 || details.age > 120)) details.age = null;
   const identity = accountSession;
   if (profileMutation || profileLoad) return;
@@ -145,6 +165,7 @@ profileForm.addEventListener('submit', async (event) => {
       localStorage.setItem(profileKey, JSON.stringify(details));
     }
     loadProfileForm();
+    if (onboarding) finishOnboarding();
     profileStatus.textContent = identity ? 'Profile saved to your account.' : 'Profile saved in this browser.';
   } catch (error) {
     if (accountSession === identity) profileStatus.textContent = 'Couldn’t save your profile. ' + error.message;
@@ -278,7 +299,12 @@ function changeAccount(identity) {
   loadProfileForm();
   setProfileBusy(Boolean(identity));
   if (identity) {
-    refreshAccountProfile();
+    const pending = refreshAccountProfile();
+    if (accountInitialized && onboarding) {
+      void pending.then((loaded) => {
+        if (loaded && accountSession === identity && Object.keys(readProfile()).length) finishOnboarding();
+      });
+    }
     if (!profile.hidden) void loadFeelings(identity);
   }
 }
@@ -287,11 +313,13 @@ function refreshAccountProfile() {
   if (!accountSession || profileLoad || profileMutation) return;
   const identity = accountSession;
   setProfileBusy(true);
+  document.querySelector('#retry-profile').hidden = true;
   profileStatus.textContent = 'Loading your account profile…';
   const pending = loadAccountProfile(identity).finally(() => {
     if (profileLoad === pending) profileLoad = undefined;
   });
   profileLoad = pending;
+  return pending;
 }
 
 async function loadAccountProfile(identity) {
@@ -301,8 +329,13 @@ async function loadAccountProfile(identity) {
     accountProfile = details ?? {};
     loadProfileForm();
     setProfileBusy(false);
+    return true;
   } catch (error) {
-    if (accountSession === identity) profileStatus.textContent = 'Couldn’t load your account profile. ' + error.message;
+    if (accountSession === identity) {
+      profileStatus.textContent = 'Couldn’t load your account profile. ' + error.message;
+      document.querySelector('#retry-profile').hidden = false;
+    }
+    return false;
   }
 }
 
@@ -344,13 +377,16 @@ function showHomeRoute() {
   session = undefined;
   panel.replaceChildren();
   flow.hidden = true;
-  const showProfile = location.hash === '#profile';
+  const showProfile = onboarding || location.hash === '#profile';
+  document.querySelector('#startup-status').hidden = true;
+  document.querySelector('#profile-intro').hidden = !onboarding;
+  document.querySelector('#skip-profile').hidden = !onboarding;
+  profileForm.querySelector('[type="submit"]').textContent = onboarding ? 'Save and continue' : 'Save profile';
   profile.hidden = !showProfile;
   home.hidden = showProfile;
   setDisplayAdVisible(!showProfile);
   if (showProfile) {
     if (accountSession) {
-      refreshAccountProfile();
       void loadFeelings(accountSession);
     } else {
       loadProfileForm();
@@ -363,10 +399,24 @@ function showHomeRoute() {
   }
 }
 
-window.addEventListener('hashchange', showHomeRoute);
-showHomeRoute();
+window.addEventListener('hashchange', () => {
+  if (accountInitialized) showHomeRoute();
+});
 const accountReady = initializeAccount(changeAccount, (message = 'Sign-in is temporarily unavailable.') => {
   profileStorage.textContent = message;
+});
+void accountReady.then(async () => {
+  const loaded = await (profileLoad ?? true);
+  let skipped = false;
+  try {
+    skipped = localStorage.getItem(profileKey + '-skipped-' + (accountSession ?? 'guest')) === '1';
+  } catch {
+    // Storage may be disabled.
+  }
+  onboarding = Boolean(loaded && !skipped && !Object.keys(readProfile()).length &&
+    (!location.hash || location.hash === '#profile'));
+  accountInitialized = true;
+  showHomeRoute();
 });
 
 async function request(path, options) {
@@ -450,7 +500,8 @@ function fieldFor(item, details) {
   } else {
     field.append(new Option('Choose an answer', '', true, true));
     for (const choice of question.choices) field.append(new Option(choice.text, choice.value));
-    const value = id === 'region' && Object.hasOwn(details, 'ethnicity') ? regionFromEthnicity(details.ethnicity) : details[id];
+    const value = id === 'region' && Object.hasOwn(details, 'ethnicity')
+      ? (details.ethnicity ? regionFromEthnicity(details.ethnicity) : '') : details[id];
     if ((id === 'gender' || id === 'region') && value) {
       const saved = value.trim().toLowerCase();
       const match = question.choices.find(({ text }) => text.trim().toLowerCase() === saved);

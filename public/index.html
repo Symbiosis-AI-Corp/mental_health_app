@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Find a mental health questionnaire based on how you’re feeling today.">
+  <meta name="description" content="Answer short questionnaires about anxiety, depression, and stress.">
   <title>Stillpoint · Mental health questionnaires</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -20,10 +20,13 @@
     </nav>
   </header>
   <main id="main">
-    <div id="home">
+    <p id="startup-status" role="status">Loading Stillpoint…</p>
+    <div id="home" hidden>
       <section class="hero">
         <div class="hero-copy">
-          <h1 id="mood-title">How are you feeling today?</h1>
+          <h1 id="home-title" tabindex="-1">Questionnaires for anxiety, depression, and stress</h1>
+          <a class="button" href="/#questionnaires">Explore questionnaires</a>
+          <h2 id="mood-title">How are you feeling today?</h2>
           <p>Choose what feels closest to get a questionnaire suggestion.</p>
           <div class="moods" role="group" aria-labelledby="mood-title">
             <button type="button" data-mood="anxiety_moderate" aria-pressed="false">Worried or anxious</button>
@@ -48,6 +51,7 @@
     </div>
     <section id="profile" class="flow" hidden aria-labelledby="profile-title">
       <h1 id="profile-title" tabindex="-1">Your profile</h1>
+      <p id="profile-intro" hidden>Answer short questionnaires about anxiety, depression, and stress. Save your date of birth, gender, and ethnicity to reuse compatible answers. Stillpoint derives your age and region from these details.</p>
       <p id="profile-storage">Guest profile details are saved in this browser.</p>
       <button id="manage-account" class="account-button" type="button" hidden>Manage account</button>
       <p>Questionnaires use compatible age, gender, and region values from your saved profile.</p>
@@ -73,9 +77,11 @@
         <div class="actions">
           <button class="button" type="submit">Save profile</button>
           <button id="clear-profile" class="button secondary" type="button">Clear profile</button>
+          <button id="skip-profile" class="button secondary" type="button" hidden>Continue without saving</button>
         </div>
         <p id="profile-status" class="notice" role="status"></p>
       </form>
+      <button id="retry-profile" class="button secondary" type="button" hidden>Retry loading profile</button>
       <section id="feeling-history" aria-labelledby="history-title" hidden>
         <h2 id="history-title">Daily feelings</h2>
         <p>Up to 30 recent entries. <a href="/">Log how you feel today</a>.</p>

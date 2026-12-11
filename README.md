@@ -38,6 +38,8 @@ When signed in, select how you feel and choose **Save today’s feeling**. Savin
 
 Questionnaires reuse compatible age, gender, and region values from the profile and ask for any missing answers. The app sends those answers to the Cloud Run API as guest submissions. Saved feelings and profile ethnicity stay in account storage. Guests can continue using questionnaires and their browser profile without configuring accounts.
 
+First-time visitors start in Profile and can save their details or continue without saving. Returning visitors with a saved profile go to Home. Guest profiles stay in browser storage on the web and secure device storage in the mobile app.
+
 The Severity questionnaires section offers separate 12-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
 
 For an existing database, run [the profile region migration](supabase/add-profile-region.sql) in Supabase before deploying a version with the region field. New databases can run the full setup SQL above.

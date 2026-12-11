@@ -25,6 +25,8 @@ const severityAssessments = [
 type Mood = typeof moods[number];
 type Assessment = Exclude<Mood['id'], 'okay'> | typeof severityAssessments[number]['id'];
 type Profile = { age: number | null; gender: string; ethnicity: string; name?: string; date_of_birth?: string | null };
+const guestProfileKey = 'stillpoint-guest-profile';
+const productDescription = 'Answer short questionnaires about anxiety, depression, and stress.';
 type Feeling = { day: string; mood: Mood['id'] };
 type Question = {
   question_id: string; question_text: string;
@@ -244,7 +246,8 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
       savedAnswers.set(key, String(age));
     }
     if (key === 'gender' || key === 'region') {
-      const value = key === 'region' && profile ? regionFromEthnicity(profile.ethnicity) : profile?.gender.trim().toLowerCase();
+      const value = key === 'region' ? (profile?.ethnicity ? regionFromEthnicity(profile.ethnicity) : undefined)
+        : profile?.gender.trim().toLowerCase();
       const choice = question.choices?.find(({ text }) => text.trim().toLowerCase() === value);
       if (choice) savedAnswers.set(key, choice.value);
     }
@@ -333,7 +336,10 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
 }
 
 function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) {
-  const [screen, setScreen] = useState<'home' | 'profile' | Assessment>('home');
+  const [screen, setScreen] = useState<'loading' | 'home' | 'profile' | Assessment>('loading');
+  const [onboarding, setOnboarding] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileRetry, setProfileRetry] = useState(0);
   const [mood, setMood] = useState<Mood>();
   const [savedProfile, setSavedProfile] = useState<Profile | null>();
   const [profile, setProfile] = useState({ name: '', birthDate: '', gender: '', ethnicity: '' });
@@ -342,6 +348,7 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const { accountId, getToken } = account;
+  const skippedProfileKey = 'stillpoint-profile-skipped-' + (accountId ?? 'guest');
 
   useEffect(() => {
     if (screen !== 'home') return;
@@ -358,12 +365,13 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'home') return false;
+      if (screen === 'home' || screen === 'loading') return false;
+      if (onboarding) return true;
       go('home');
       return true;
     });
     return () => subscription.remove();
-  }, [screen]);
+  }, [screen, onboarding]);
 
   async function privateRequest<T>(path: string, method = 'GET', data?: object, signal?: AbortSignal) {
     const token = await getToken();
@@ -372,27 +380,33 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
   }
 
   useEffect(() => {
-    if (!accountId) return;
     const controller = new AbortController();
-    void privateRequest<{ profile: Profile | null }>('profile', 'GET', undefined, controller.signal).then((details) => {
+    setProfileError('');
+    const load = accountId
+      ? privateRequest<{ profile: Profile | null }>('profile', 'GET', undefined, controller.signal).then(({ profile }) => profile)
+      : SecureStore.getItemAsync(guestProfileKey).then((value) => value ? JSON.parse(value) as Profile : null);
+    void Promise.all([load, SecureStore.getItemAsync(skippedProfileKey).catch(() => null)]).then(([details, skipped]) => {
       if (controller.signal.aborted) return;
-      setSavedProfile(details.profile);
-      const gender = matchingOption(details.profile?.gender, genders);
-      const storedEthnicity = details.profile?.ethnicity;
+      setSavedProfile(details);
+      const gender = matchingOption(details?.gender, genders);
+      const storedEthnicity = details?.ethnicity;
       const ethnicity = storedEthnicity === 'White' || storedEthnicity === 'Caucasian'
         ? 'White or Caucasian' : matchingOption(storedEthnicity, ethnicities);
-      setProfile({ name: details.profile?.name ?? '', birthDate: details.profile?.date_of_birth ?? '', gender, ethnicity });
-      if ((details.profile?.gender && !gender) || (storedEthnicity && !ethnicity)) {
+      setProfile({ name: details?.name ?? '', birthDate: details?.date_of_birth ?? '', gender, ethnicity });
+      if ((details?.gender && !gender) || (storedEthnicity && !ethnicity)) {
         setStatus('Review your profile before saving. Some older values fall outside the available options.');
       }
       setProfileReady(true);
+      setOnboarding(!details && !skipped);
+      setScreen((current) => current === 'loading' ? (!details && !skipped ? 'profile' : 'home') : current);
     }).catch((error) => {
       if (controller.signal.aborted) return;
       setSavedProfile(null);
-      setStatus(message(error));
+      setProfileError(message(error));
+      setScreen((current) => current === 'loading' ? 'home' : current);
     });
     return () => controller.abort();
-  }, [accountId, getToken]);
+  }, [accountId, getToken, profileRetry, skippedProfileKey]);
 
   useEffect(() => {
     if (!accountId || screen !== 'profile') return;
@@ -423,9 +437,17 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
       const data = { age, gender: profile.gender, name: profile.name.trim(),
         date_of_birth: birthDate || (savedProfile?.date_of_birth ? null : undefined),
         ethnicity: profile.ethnicity === 'White or Caucasian' ? 'Caucasian' : profile.ethnicity };
-      await privateRequest('profile', 'PUT', data);
-      setSavedProfile(data);
-      setStatus('Profile saved.');
+      if (accountId) {
+        const { profile: saved } = await privateRequest<{ profile: Profile }>('profile', 'PUT', data);
+        setSavedProfile(saved);
+      } else {
+        await SecureStore.setItemAsync(guestProfileKey, JSON.stringify(data));
+        setSavedProfile(data);
+      }
+      if (onboarding) {
+        setOnboarding(false);
+        go('home');
+      } else setStatus('Profile saved.');
     });
   }
 
@@ -435,12 +457,14 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
   return <SafeAreaView style={styles.safe}>
     <View style={styles.nav}>
       <Text style={styles.brand}>✳ Stillpoint</Text>
-      <Button secondary label={screen === 'home' ? 'Profile' : 'Home'} onPress={() => go(screen === 'home' ? 'profile' : 'home')} />
+      {!onboarding && screen !== 'loading' &&
+        <Button secondary label={screen === 'home' ? 'Profile' : 'Home'} onPress={() => go(screen === 'home' ? 'profile' : 'home')} />}
     </View>
     <ScrollView key={screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      {screen === 'home' ? <>
+      {screen === 'loading' ? <ActivityIndicator /> : screen === 'home' ? <>
         <View style={styles.hero}>
-          <Text style={styles.title}>How are you feeling today?</Text>
+          <Text style={styles.title}>Questionnaires for anxiety, depression, and stress</Text>
+          <Text style={styles.heading}>How are you feeling today?</Text>
           <Text style={styles.body}>Choose what feels closest to get a questionnaire suggestion.</Text>
           {moods.map((item) => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked: mood?.id === item.id }}
             style={[styles.choice, mood?.id === item.id && styles.selected]} onPress={() => { setMood(item); setStatus(''); }}>
@@ -468,15 +492,26 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
       </> : screen === 'profile' ? <>
         <Text style={styles.title}>Your profile</Text>
-        {!accountId ? canSignIn ? <AuthForm /> : <Text style={styles.body}>Sign-in is unavailable in this build. You can still use questionnaires as a guest.</Text> : <>
+        {onboarding && <Text style={styles.body}>{productDescription} Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.</Text>}
           {profileReady && <View style={styles.card}>
             <Input label="Name" value={profile.name} onChange={(name) => setProfile({ ...profile, name })} />
             <Input label="Date of birth (YYYY-MM-DD)" value={profile.birthDate} onChange={(birthDate) => setProfile({ ...profile, birthDate })} />
             <ProfileSelect label="Gender" value={profile.gender} options={genders} onChange={(gender) => setProfile({ ...profile, gender })} />
             <ProfileSelect label="Ethnicity" value={profile.ethnicity} options={ethnicities} onChange={(ethnicity) => setProfile({ ...profile, ethnicity })} />
-            <Button label="Save profile" onPress={saveProfile} disabled={busy} />
+            <Button label={onboarding ? 'Save and continue' : 'Save profile'} onPress={saveProfile} disabled={busy} />
           </View>}
-          {!profileReady && !status && <ActivityIndicator />}
+          {onboarding && <Button secondary label="Continue without saving" disabled={busy} onPress={() => {
+            void action(async () => {
+              await SecureStore.setItemAsync(skippedProfileKey, '1');
+              setOnboarding(false);
+              go('home');
+            });
+          }} />}
+          {profileError ? <>
+            <Status text={profileError} />
+            <Button secondary label="Retry loading profile" onPress={() => setProfileRetry((count) => count + 1)} />
+          </> : !profileReady && <ActivityIndicator />}
+        {!accountId ? canSignIn && <AuthForm /> : <>
           <Text style={styles.heading}>Daily feelings</Text>
           {profileReady && feelings.length === 0 && <Text style={styles.body}>Your saved feelings will appear here.</Text>}
           {feelings.map((entry) => <View key={entry.day} style={styles.card}>
@@ -520,7 +555,7 @@ const styles = StyleSheet.create({
   brand: { color: '#244b3e', fontSize: 23, fontWeight: '800' },
   hero: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: '#dcebe1' },
   card: { gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#dce4d9', backgroundColor: 'white' },
-  title: { color: '#202f29', fontSize: 36, fontWeight: '700', letterSpacing: -1 },
+  title: { color: '#202f29', fontSize: 30, fontWeight: '700', letterSpacing: -.7 },
   heading: { color: '#202f29', fontSize: 22, fontWeight: '700' },
   body: { color: '#202f29', fontSize: 16, lineHeight: 23 },
   label: { color: '#202f29', fontSize: 16, fontWeight: '600' },
@@ -528,7 +563,7 @@ const styles = StyleSheet.create({
   choice: { backgroundColor: '#f7f8f3', borderWidth: 1, borderColor: '#819588', borderRadius: 12, padding: 11 },
   selected: { backgroundColor: '#c6e2cc', borderColor: '#244b3e' },
   input: { fontSize: 16, color: '#202f29', borderWidth: 1, borderColor: '#819588', borderRadius: 10, padding: 11, backgroundColor: 'white' },
-  button: { paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: '#244b3e', alignSelf: 'flex-start', borderWidth: 1, borderColor: '#244b3e' },
+  button: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: '#244b3e', alignSelf: 'flex-start', borderWidth: 1, borderColor: '#244b3e' },
   buttonText: { color: 'white', fontSize: 15, fontWeight: '700' },
   secondary: { backgroundColor: '#f7f8f3' },
   secondaryText: { color: '#244b3e' },
