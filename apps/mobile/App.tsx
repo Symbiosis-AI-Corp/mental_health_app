@@ -335,8 +335,8 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
   </>;
 }
 
-function ChatComposer({ account }: { account: Account }) {
-  type Turn = { role: 'user' | 'assistant'; content: string };
+function ChatComposer({ account, open }: { account: Account; open: (id: Assessment) => void }) {
+  type Turn = { role: 'user' | 'assistant'; content: string; suggestion?: string | null };
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState('');
@@ -351,10 +351,10 @@ function ChatComposer({ account }: { account: Account }) {
     try {
       const token = await account.getToken();
       if (!token) throw new Error('Sign in to send a message.');
-      const { reply } = await request<{ reply: string }>('account/chat', {
-        token, method: 'POST', data: { messages: input },
+      const { reply, suggestion } = await request<{ reply: string; suggestion: string | null }>('account/chat', {
+        token, method: 'POST', data: { messages: input.map(({ role, content }) => ({ role, content })) },
       });
-      setTurns([...turns, { role: 'user', content }, { role: 'assistant', content: reply }]);
+      setTurns([...turns, { role: 'user', content }, { role: 'assistant', content: reply, suggestion }]);
       setDraft((current) => current.trim() === content ? '' : current);
       setStatus('');
     } catch (error) {
@@ -365,18 +365,23 @@ function ChatComposer({ account }: { account: Account }) {
   }
 
   return <>
-    {turns.map(({ role, content }, index) => <View key={index} style={styles.card}>
-      <Text style={styles.label}>{role === 'user' ? 'You' : 'Stillpoint'}</Text>
-      <Text style={styles.body}>{content}</Text>
-    </View>)}
+    {turns.map(({ role, content, suggestion }, index) => {
+      const assessment = moods.find((item) => item.id === suggestion + '_moderate');
+      return <View key={index} style={[styles.chatBubble, role === 'user' && styles.chatUser]}>
+        <Text style={styles.label}>{role === 'user' ? 'You' : 'Stillpoint'}</Text>
+        <Text style={styles.body}>{content}</Text>
+        {assessment && assessment.id !== 'okay' && <Button secondary
+          label={`Start ${assessment.title.toLowerCase()} questionnaire`} onPress={() => open(assessment.id as Assessment)} />}
+      </View>;
+    })}
     <Text style={styles.body}>{account.accountId
       ? 'Messages are sent to OpenAI for a reply.'
-      : 'Sign in from Profile to send a message, or choose a feeling above.'}</Text>
-    {account.accountId && <>
-      <TextInput accessibilityLabel="Your message" placeholder="Your message" multiline maxLength={1200}
-        style={[styles.input, { minHeight: 88, textAlignVertical: 'top' }]} value={draft} onChangeText={setDraft} />
-      <Button label="Send message" disabled={busy || !draft.trim()} onPress={() => { void send(); }} />
-    </>}
+      : 'Sign in from Profile to send a message.'}</Text>
+    {account.accountId && <View style={styles.chatCompose}>
+      <TextInput accessibilityLabel="Your message" placeholder="Write a message…" multiline maxLength={1200}
+        style={[styles.input, styles.chatInput]} value={draft} onChangeText={setDraft} />
+      <Button label="Send" disabled={busy || !draft.trim()} onPress={() => { void send(); }} />
+    </View>}
     <Status text={status} />
   </>;
 }
@@ -541,15 +546,11 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
       </> : screen === 'chat' ? <>
         <Text style={styles.title}>Chat</Text>
-        <View style={styles.hero}>
+        <View style={styles.chatBubble}>
           <Text style={styles.body}>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</Text>
           <Text style={styles.label}>How are you feeling today?</Text>
         </View>
-        {moods.map((item) => <Button key={item.id} secondary label={item.feeling} onPress={() => {
-          setMood(item);
-          go('home');
-        }} />)}
-        <ChatComposer account={account} />
+        <ChatComposer account={account} open={go} />
       </> : screen === 'profile' ? <>
         <Text style={styles.title}>Your profile</Text>
         {onboarding && <Text style={styles.body}>{productDescription} Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.</Text>}
@@ -613,6 +614,10 @@ const styles = StyleSheet.create({
   page: { padding: 18, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
   navActions: { flexDirection: 'row', gap: 8 },
+  chatBubble: { alignSelf: 'flex-start', maxWidth: '88%', gap: 8, backgroundColor: '#dcebe1', borderRadius: 18, padding: 14, borderBottomLeftRadius: 5 },
+  chatUser: { alignSelf: 'flex-end', backgroundColor: '#ebe4f4', borderBottomLeftRadius: 18, borderBottomRightRadius: 5 },
+  chatCompose: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  chatInput: { flex: 1, minHeight: 48, maxHeight: 110 },
   brand: { color: '#244b3e', fontSize: 23, fontWeight: '800' },
   hero: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: '#dcebe1' },
   card: { gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#dce4d9', backgroundColor: 'white' },

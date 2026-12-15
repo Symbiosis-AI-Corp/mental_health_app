@@ -91,21 +91,23 @@
     </section>
     <section id="chat" class="flow" hidden aria-labelledby="chat-title">
       <h1 id="chat-title" tabindex="-1">Chat</h1>
-      <div class="chat-message">
-        <p>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</p>
-        <p id="chat-prompt"><strong>How are you feeling today?</strong></p>
-      </div>
-      <div id="chat-replies" class="moods" role="group" aria-labelledby="chat-prompt"></div>
-      <ol id="chat-messages" class="chat-thread" aria-label="Conversation" aria-live="polite"></ol>
-      <form id="chat-form">
-        <p>Sign in to chat. Messages are sent to OpenAI for a reply.</p>
-        <div class="field">
-          <label for="chat-input">Your message</label>
-          <textarea id="chat-input" name="message" rows="3" maxlength="1200" required></textarea>
+      <div class="chat-window">
+        <div id="chat-scroll" class="chat-scroll" aria-label="Conversation" role="log" tabindex="0">
+          <div class="chat-message">
+            <p>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</p>
+            <p><strong>How are you feeling today?</strong></p>
+          </div>
+          <ol id="chat-messages" class="chat-thread"></ol>
         </div>
-        <button class="button" type="submit">Send message</button>
-        <p id="chat-status" class="notice" role="status"></p>
-      </form>
+        <form id="chat-form">
+          <p id="chat-disclosure">Sign in to chat. Messages are sent to OpenAI for a reply.</p>
+          <div class="chat-compose">
+            <textarea id="chat-input" name="message" aria-label="Your message" aria-describedby="chat-disclosure" placeholder="Write a message…" rows="1" maxlength="1200" required></textarea>
+            <button class="button" type="submit">Send</button>
+          </div>
+          <p id="chat-status" class="notice" role="status"></p>
+        </form>
+      </div>
     </section>
     <section id="flow" class="flow" hidden aria-labelledby="flow-title">
       <a href="/#questionnaires">All questionnaires</a>

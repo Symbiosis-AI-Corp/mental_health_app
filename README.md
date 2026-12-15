@@ -42,7 +42,7 @@ Questionnaires reuse compatible age, gender, and region values from the profile 
 
 First-time visitors start in Profile and can save their details or continue without saving. Returning visitors with a saved profile go to Home. Guest profiles stay in browser storage on the web and secure device storage in the mobile app.
 
-Chat requires a verified Stillpoint account. The app sends typed messages and recent conversation turns to OpenAI, with response storage disabled in the request. Stillpoint does not save chat transcripts to Supabase or attach profile details or questionnaire answers. Guided feeling choices work for guests.
+Chat requires a verified Stillpoint account. The app sends typed messages and recent conversation turns to OpenAI, with response storage disabled in the request. Stillpoint does not save chat transcripts to Supabase or attach profile details or questionnaire answers. Chat can offer a questionnaire after a user sends a message. The home page offers guided feeling choices to guests.
 
 The Severity questionnaires section offers separate 12-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
 

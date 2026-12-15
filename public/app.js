@@ -54,21 +54,29 @@ chatForm.addEventListener('submit', async (event) => {
   if (!content || chatSend.disabled) return;
   const identity = accountSession;
   if (!identity) {
-    chatStatus.textContent = 'Sign in to send a message, or choose a feeling above.';
+    chatStatus.textContent = 'Sign in to send a message.';
     return;
   }
   const input = [...chatMessages.slice(-6), { role: 'user', content }];
   chatSend.disabled = true;
   chatStatus.textContent = 'Waiting for a reply…';
+  const userBubble = element('li', 'You: ' + content, 'chat-message chat-user');
+  chatThread.append(userBubble);
+  userBubble.scrollIntoView({ block: 'nearest' });
   try {
-    const { reply } = await accountRequest('chat', identity, 'POST', { messages: input });
+    const { reply, suggestion } = await accountRequest('chat', identity, 'POST', { messages: input });
     if (accountSession !== identity) return;
     chatMessages = [...input, { role: 'assistant', content: reply }];
     if (chatInput.value.trim() === content) chatInput.value = '';
-    chatThread.append(element('li', 'You: ' + content, 'chat-message chat-user'),
-      element('li', 'Stillpoint: ' + reply, 'chat-message'));
+    const bubble = element('li', '', 'chat-message');
+    bubble.append(element('p', 'Stillpoint: ' + reply));
+    const assessment = assessments.find(({ id }) => id === suggestion + '_moderate');
+    if (assessment) bubble.append(button('Start ' + assessment.title.toLowerCase() + ' questionnaire', () => open(assessment)));
+    chatThread.append(bubble);
+    bubble.scrollIntoView({ block: 'nearest' });
     chatStatus.textContent = '';
   } catch (error) {
+    userBubble.remove();
     if (accountSession === identity) chatStatus.textContent = error.message;
   } finally {
     if (accountSession === identity) chatSend.disabled = false;
@@ -106,12 +114,6 @@ const cards = new Map(assessments.map((assessment) => {
 document.querySelector('#severity-cards').append(...severityAssessments.map(assessmentCard));
 
 const moods = document.querySelectorAll('[data-mood]');
-for (const mood of moods) {
-  document.querySelector('#chat-replies').append(button(mood.textContent, () => {
-    location.hash = '#questionnaires';
-    mood.click();
-  }));
-}
 for (const mood of moods) {
   mood.addEventListener('click', () => {
     chosenMood = mood.dataset.mood;
@@ -509,6 +511,7 @@ async function open(assessment) {
   const active = { controller: new AbortController(), assessment };
   session = active;
   home.hidden = true;
+  chat.hidden = true;
   flow.hidden = false;
   profile.hidden = true;
   title.textContent = assessment.title + ' questionnaire';
