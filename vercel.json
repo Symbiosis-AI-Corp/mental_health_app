@@ -3,6 +3,9 @@
   "functions": { "api/index.mjs": { "includeFiles": "public/**" } },
   "rewrites": [
     { "source": "/", "destination": "/api/index?__stillpoint_path=/" },
+    { "source": "/support", "destination": "/api/index?__stillpoint_path=/support" },
+    { "source": "/privacy", "destination": "/api/index?__stillpoint_path=/privacy" },
+    { "source": "/terms", "destination": "/api/index?__stillpoint_path=/terms" },
     { "source": "/styles.css", "destination": "/api/index?__stillpoint_path=/styles.css" },
     { "source": "/app.js", "destination": "/api/index?__stillpoint_path=/app.js" },
     { "source": "/account.js", "destination": "/api/index?__stillpoint_path=/account.js" },

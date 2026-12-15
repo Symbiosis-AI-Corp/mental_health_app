@@ -1,7 +1,7 @@
 import { ClerkProvider, useAuth, useSignIn, useSignUp } from '@clerk/clerk-expo';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/+$/, '');
@@ -517,7 +517,8 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
     <ScrollView key={screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {screen === 'loading' ? <ActivityIndicator /> : screen === 'home' ? <>
         <View style={styles.hero}>
-          <Text style={styles.title}>Questionnaires for anxiety, depression, and stress</Text>
+          <Text style={styles.title}>Mental health screening</Text>
+          <Text style={styles.body}>{productDescription}</Text>
           <Text style={styles.heading}>How are you feeling today?</Text>
           <Text style={styles.body}>Choose what feels closest to get a questionnaire suggestion.</Text>
           {moods.map((item) => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked: mood?.id === item.id }}
@@ -544,6 +545,13 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}
         <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
+        <View style={styles.navActions}>
+          {([['support', 'Support'], ['privacy', 'Privacy policy'], ['terms', 'Terms of use']] as const).map(([path, label]) =>
+            <Button key={path} secondary label={label} onPress={() => {
+              void Linking.openURL('https://www.stillpoint-ai.app/' + path).catch(() => setStatus('Couldn’t open the page. Try again.'));
+            }} />)}
+        </View>
+        <Text style={styles.body}>© 2026 Symbiosis AI Corp.</Text>
       </> : screen === 'chat' ? <>
         <Text style={styles.title}>Chat</Text>
         <View style={styles.chatBubble}>
@@ -613,7 +621,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f7f8f3' },
   page: { padding: 18, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
-  navActions: { flexDirection: 'row', gap: 8 },
+  navActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chatBubble: { alignSelf: 'flex-start', maxWidth: '88%', gap: 8, backgroundColor: '#dcebe1', borderRadius: 18, padding: 14, borderBottomLeftRadius: 5 },
   chatUser: { alignSelf: 'flex-end', backgroundColor: '#ebe4f4', borderBottomLeftRadius: 18, borderBottomRightRadius: 5 },
   chatCompose: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
