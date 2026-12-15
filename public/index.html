@@ -15,7 +15,7 @@
   <header class="site-header">
     <a class="brand" href="/"><span aria-hidden="true">✳</span> Stillpoint</a>
     <nav aria-label="Main navigation">
-      <a href="/#questionnaires">Questionnaires</a><a href="/#profile">Profile</a>
+      <a href="/#questionnaires">Questionnaires</a><a href="/#chat">Chat</a><a href="/#profile">Profile</a>
       <button id="account-button" class="account-button" type="button" disabled>Sign in</button>
     </nav>
   </header>
@@ -88,6 +88,24 @@
         <p id="history-status" class="notice" role="status"></p>
         <ul id="history-list"></ul>
       </section>
+    </section>
+    <section id="chat" class="flow" hidden aria-labelledby="chat-title">
+      <h1 id="chat-title" tabindex="-1">Chat</h1>
+      <div class="chat-message">
+        <p>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</p>
+        <p id="chat-prompt"><strong>How are you feeling today?</strong></p>
+      </div>
+      <div id="chat-replies" class="moods" role="group" aria-labelledby="chat-prompt"></div>
+      <ol id="chat-messages" class="chat-thread" aria-label="Conversation" aria-live="polite"></ol>
+      <form id="chat-form">
+        <p>Sign in to chat. Messages are sent to OpenAI for a reply.</p>
+        <div class="field">
+          <label for="chat-input">Your message</label>
+          <textarea id="chat-input" name="message" rows="3" maxlength="1200" required></textarea>
+        </div>
+        <button class="button" type="submit">Send message</button>
+        <p id="chat-status" class="notice" role="status"></p>
+      </form>
     </section>
     <section id="flow" class="flow" hidden aria-labelledby="flow-title">
       <a href="/#questionnaires">All questionnaires</a>

@@ -77,7 +77,7 @@ class RequestError extends Error {
   }
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = 8192) {
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new RequestError(415, 'Expected a JSON request.');
   }
@@ -85,7 +85,7 @@ async function readJson(request) {
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 8192) throw new RequestError(413, 'Request is too large.');
+    if (size > maxBytes) throw new RequestError(413, 'Request is too large.');
     chunks.push(chunk);
   }
   try {

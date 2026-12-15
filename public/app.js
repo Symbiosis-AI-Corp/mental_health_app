@@ -12,6 +12,13 @@ const severityAssessments = [
   { ...assessments[2], id: 'stress_multiclass', title: 'Stress severity' },
 ];
 const home = document.querySelector('#home');
+const chat = document.querySelector('#chat');
+const chatForm = document.querySelector('#chat-form');
+const chatThread = document.querySelector('#chat-messages');
+const chatStatus = document.querySelector('#chat-status');
+const chatInput = document.querySelector('#chat-input');
+const chatSend = chatForm.querySelector('button');
+let chatMessages = [];
 const displayAd = document.querySelector('.display-ad');
 let adScript;
 let adRequested = false;
@@ -40,6 +47,33 @@ const dailyActions = document.querySelector('#daily-actions');
 const dailyStatus = document.querySelector('#daily-status');
 const saveFeeling = document.querySelector('#save-feeling');
 const questionnaires = new Map();
+
+chatForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const content = chatInput.value.trim();
+  if (!content || chatSend.disabled) return;
+  const identity = accountSession;
+  if (!identity) {
+    chatStatus.textContent = 'Sign in to send a message, or choose a feeling above.';
+    return;
+  }
+  const input = [...chatMessages.slice(-6), { role: 'user', content }];
+  chatSend.disabled = true;
+  chatStatus.textContent = 'Waiting for a reply…';
+  try {
+    const { reply } = await accountRequest('chat', identity, 'POST', { messages: input });
+    if (accountSession !== identity) return;
+    chatMessages = [...input, { role: 'assistant', content: reply }];
+    if (chatInput.value.trim() === content) chatInput.value = '';
+    chatThread.append(element('li', 'You: ' + content, 'chat-message chat-user'),
+      element('li', 'Stillpoint: ' + reply, 'chat-message'));
+    chatStatus.textContent = '';
+  } catch (error) {
+    if (accountSession === identity) chatStatus.textContent = error.message;
+  } finally {
+    if (accountSession === identity) chatSend.disabled = false;
+  }
+});
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -72,6 +106,12 @@ const cards = new Map(assessments.map((assessment) => {
 document.querySelector('#severity-cards').append(...severityAssessments.map(assessmentCard));
 
 const moods = document.querySelectorAll('[data-mood]');
+for (const mood of moods) {
+  document.querySelector('#chat-replies').append(button(mood.textContent, () => {
+    location.hash = '#questionnaires';
+    mood.click();
+  }));
+}
 for (const mood of moods) {
   mood.addEventListener('click', () => {
     chosenMood = mood.dataset.mood;
@@ -271,6 +311,11 @@ saveFeeling.addEventListener('click', async () => {
 });
 
 function changeAccount(identity) {
+  chatMessages = [];
+  chatThread.replaceChildren();
+  chatInput.value = '';
+  chatStatus.textContent = '';
+  chatSend.disabled = false;
   const wasSignedIn = Boolean(accountSession);
   accountSession = identity;
   profileLoad = undefined;
@@ -378,13 +423,15 @@ function showHomeRoute() {
   panel.replaceChildren();
   flow.hidden = true;
   const showProfile = onboarding || location.hash === '#profile';
+  const showChat = !showProfile && location.hash === '#chat';
   document.querySelector('#startup-status').hidden = true;
   document.querySelector('#profile-intro').hidden = !onboarding;
   document.querySelector('#skip-profile').hidden = !onboarding;
   profileForm.querySelector('[type="submit"]').textContent = onboarding ? 'Save and continue' : 'Save profile';
   profile.hidden = !showProfile;
-  home.hidden = showProfile;
-  setDisplayAdVisible(!showProfile);
+  home.hidden = showProfile || showChat;
+  chat.hidden = !showChat;
+  setDisplayAdVisible(!showProfile && !showChat);
   if (showProfile) {
     if (accountSession) {
       void loadFeelings(accountSession);
@@ -392,6 +439,8 @@ function showHomeRoute() {
       loadProfileForm();
     }
     document.querySelector('#profile-title').focus();
+  } else if (showChat) {
+    document.querySelector('#chat-title').focus();
   } else if (location.hash === '#questionnaires') {
     const heading = document.querySelector('#questionnaires-title');
     heading.focus();

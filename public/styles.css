@@ -70,6 +70,13 @@ progress { display: block; width: 100%; accent-color: #396451; }
 .severity-breakdown dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .result-dial-scale { display: flex; justify-content: space-between; padding-inline: 6%; color: #244b3e; font-size: .875rem; }
 .notice:empty { display: none; }
+.chat-message { max-width: 32rem; margin-block: 1rem; padding: 1rem; border-radius: 1rem 1rem 1rem .25rem; background: #dcebe1; }
+.chat-message p { margin: 0; }
+.chat-message p + p { margin-top: .65rem; }
+.chat-thread { list-style: none; padding: 0; }
+.chat-thread .chat-message { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-user { margin-inline-start: auto; background: #ebe4f4; }
+#chat-input { width: 100%; border: 1px solid #819588; border-radius: .45rem; padding: .5rem; font: inherit; resize: vertical; }
 @media (min-width: 48rem) {
   .site-header { min-height: 4.75rem; }
   .hero { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }

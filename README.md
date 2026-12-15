@@ -15,6 +15,8 @@ Open http://127.0.0.1:3000. Run `npm run check` to validate JavaScript syntax.
 
 | Environment variable | Purpose |
 | --- | --- |
+| `OPENAI_API_KEY` | Server-side OpenAI project key for signed-in chat. Set in local `.env` and in Vercel for deployed chat. |
+| `OPENAI_MODEL` | Optional Responses API model override. Defaults to `gpt-5.4-mini`. |
 | `SURVEY_API_URL` | Override the upstream URL, including its `/surveys` prefix. Defaults to the legacy Kang Lee Lab Cloud Run service that runs the DASS models. |
 | `SURVEY_MULTICLASS_API_URL` | Optional override for the five-class DASS service, including its `/surveys` prefix. Defaults to the modern Kang Lee Lab Cloud Run service. |
 | `HOST` | Bind address. Defaults to `127.0.0.1`. Set to `0.0.0.0` for container hosting. |
@@ -39,6 +41,8 @@ When signed in, select how you feel and choose **Save today’s feeling**. Savin
 Questionnaires reuse compatible age, gender, and region values from the profile and ask for any missing answers. The app sends those answers to the Cloud Run API as guest submissions. Saved feelings and profile ethnicity stay in account storage. Guests can continue using questionnaires and their browser profile without configuring accounts.
 
 First-time visitors start in Profile and can save their details or continue without saving. Returning visitors with a saved profile go to Home. Guest profiles stay in browser storage on the web and secure device storage in the mobile app.
+
+Chat requires a verified Stillpoint account. The app sends typed messages and recent conversation turns to OpenAI, with response storage disabled in the request. Stillpoint does not save chat transcripts to Supabase or attach profile details or questionnaire answers. Guided feeling choices work for guests.
 
 The Severity questionnaires section offers separate 12-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
 

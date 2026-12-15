@@ -335,8 +335,54 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
   </>;
 }
 
+function ChatComposer({ account }: { account: Account }) {
+  type Turn = { role: 'user' | 'assistant'; content: string };
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    const content = draft.trim();
+    if (!content || busy) return;
+    setBusy(true);
+    setStatus('Waiting for a reply…');
+    const input: Turn[] = [...turns.slice(-6), { role: 'user', content }];
+    try {
+      const token = await account.getToken();
+      if (!token) throw new Error('Sign in to send a message.');
+      const { reply } = await request<{ reply: string }>('account/chat', {
+        token, method: 'POST', data: { messages: input },
+      });
+      setTurns([...turns, { role: 'user', content }, { role: 'assistant', content: reply }]);
+      setDraft((current) => current.trim() === content ? '' : current);
+      setStatus('');
+    } catch (error) {
+      setStatus(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    {turns.map(({ role, content }, index) => <View key={index} style={styles.card}>
+      <Text style={styles.label}>{role === 'user' ? 'You' : 'Stillpoint'}</Text>
+      <Text style={styles.body}>{content}</Text>
+    </View>)}
+    <Text style={styles.body}>{account.accountId
+      ? 'Messages are sent to OpenAI for a reply.'
+      : 'Sign in from Profile to send a message, or choose a feeling above.'}</Text>
+    {account.accountId && <>
+      <TextInput accessibilityLabel="Your message" placeholder="Your message" multiline maxLength={1200}
+        style={[styles.input, { minHeight: 88, textAlignVertical: 'top' }]} value={draft} onChangeText={setDraft} />
+      <Button label="Send message" disabled={busy || !draft.trim()} onPress={() => { void send(); }} />
+    </>}
+    <Status text={status} />
+  </>;
+}
+
 function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) {
-  const [screen, setScreen] = useState<'loading' | 'home' | 'profile' | Assessment>('loading');
+  const [screen, setScreen] = useState<'loading' | 'home' | 'profile' | 'chat' | Assessment>('loading');
   const [onboarding, setOnboarding] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileRetry, setProfileRetry] = useState(0);
@@ -458,7 +504,10 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
     <View style={styles.nav}>
       <Text style={styles.brand}>✳ Stillpoint</Text>
       {!onboarding && screen !== 'loading' &&
-        <Button secondary label={screen === 'home' ? 'Profile' : 'Home'} onPress={() => go(screen === 'home' ? 'profile' : 'home')} />}
+        <View style={styles.navActions}>
+          {screen === 'home' && <Button secondary label="Chat" onPress={() => go('chat')} />}
+          <Button secondary label={screen === 'home' ? 'Profile' : 'Home'} onPress={() => go(screen === 'home' ? 'profile' : 'home')} />
+        </View>}
     </View>
     <ScrollView key={screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {screen === 'loading' ? <ActivityIndicator /> : screen === 'home' ? <>
@@ -490,6 +539,17 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}
         <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
+      </> : screen === 'chat' ? <>
+        <Text style={styles.title}>Chat</Text>
+        <View style={styles.hero}>
+          <Text style={styles.body}>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</Text>
+          <Text style={styles.label}>How are you feeling today?</Text>
+        </View>
+        {moods.map((item) => <Button key={item.id} secondary label={item.feeling} onPress={() => {
+          setMood(item);
+          go('home');
+        }} />)}
+        <ChatComposer account={account} />
       </> : screen === 'profile' ? <>
         <Text style={styles.title}>Your profile</Text>
         {onboarding && <Text style={styles.body}>{productDescription} Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.</Text>}
@@ -552,6 +612,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f7f8f3' },
   page: { padding: 18, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
+  navActions: { flexDirection: 'row', gap: 8 },
   brand: { color: '#244b3e', fontSize: 23, fontWeight: '800' },
   hero: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: '#dcebe1' },
   card: { gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#dce4d9', backgroundColor: 'white' },
