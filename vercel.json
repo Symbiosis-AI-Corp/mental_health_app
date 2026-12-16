@@ -13,6 +13,7 @@
     { "source": "/dass-zh-CN.json", "destination": "/api/index?__stillpoint_path=/dass-zh-CN.json" },
     { "source": "/account.js", "destination": "/api/index?__stillpoint_path=/account.js" },
     { "source": "/profile-details.js", "destination": "/api/index?__stillpoint_path=/profile-details.js" },
+    { "source": "/question-order.js", "destination": "/api/index?__stillpoint_path=/question-order.js" },
     { "source": "/ads.txt", "destination": "/api/index?__stillpoint_path=/ads.txt" },
     { "source": "/favicon.png", "destination": "/api/index?__stillpoint_path=/favicon.png" },
     { "source": "/apple-touch-icon.png", "destination": "/api/index?__stillpoint_path=/apple-touch-icon.png" },

@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useState } from 'react';
 import chinese from '../../public/zh-CN.json';
 import dassChinese from '../../public/dass-zh-CN.json';
+import { shuffleQuestions } from '../../public/question-order.js';
 
 type Language = 'en' | 'zh-CN';
 const Locale = createContext<Language>('en');
@@ -244,13 +245,16 @@ function AuthForm() {
   </View>;
 }
 
-function Questionnaire({ id, profile, account }: { id: Assessment; profile: Profile | null; account: Account }) {
+function Questionnaire({ id, profile, account, retake, open }: {
+  id: Assessment; profile: Profile | null; account: Account; retake: () => void; open: (id: Assessment) => void;
+}) {
   const { t, language } = useCopy();
   function displayQuestion(key: string, label: string) {
     const item = /^Q([0-9]+)A?$/.exec(key)?.[1];
     return language === 'zh-CN' && item ? items[item] ?? t(label) : t(label);
   }
   const [survey, setSurvey] = useState<Definition>();
+  const [displayQuestions, setDisplayQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<{ score: number; probabilities?: number[]; severity?: number }>();
@@ -263,6 +267,9 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
   const [retry, setRetry] = useState(0);
   const [started, setStarted] = useState(0);
   const assessment = [...moods, ...severityAssessments].find((item) => item.id === id)!;
+  const severityAssessment = survey?.survey_id === 'dass'
+    ? severityAssessments.find((item) => item.id.split('_')[0] === id.split('_')[0])
+    : undefined;
   const questions = survey?.pages.flatMap((page) => page.questions) ?? [];
   const savedAnswers = new Map<string, string>();
   const age = ageFromBirthDate(profile?.date_of_birth) ?? profile?.age;
@@ -286,6 +293,7 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
     loadQuestionnaire(id).then((definition) => {
       if (!active) return;
       setSurvey(definition);
+      setDisplayQuestions(shuffleQuestions(definition.pages.flatMap((page) => page.questions)));
       setStarted(Date.now());
     }).catch((error) => { if (active) setStatus(message(error)); });
     return () => { active = false; };
@@ -375,11 +383,15 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
       </>}
       {explanation && <Text style={styles.body} accessibilityLiveRegion="polite">{explanation}</Text>}
       <Status text={explanationStatus} />
+      <View style={styles.navActions}>
+        <Button label="Retake questionnaire" onPress={retake} />
+        {severityAssessment && <Button secondary label="Take severity questionnaire" onPress={() => open(severityAssessment.id)} />}
+      </View>
       <Text style={styles.body}>{t("If these feelings affect your daily life, consider discussing them with a qualified healthcare professional.")}</Text>
     </View> : survey ? <>
       <Text style={styles.body}>{t("Answer based on how you felt over the past week. Submitting sends your answers to the survey service.")}</Text>
       {savedAnswers.size > 0 && <Text style={styles.body}>{t("Saved profile details will be included with your answers.")}</Text>}
-      {questions.filter(({ question_id }) => !savedAnswers.has(question_id)).map(({ question_id, question_text, question }) =>
+      {displayQuestions.filter(({ question_id }) => !savedAnswers.has(question_id)).map(({ question_id, question_text, question }) =>
         question.type === 'number' ? <Input key={question_id} label={displayQuestion(question_id, question_text)} kind="number" value={answers[question_id] ?? ''}
           onChange={(value) => setAnswers((previous) => ({ ...previous, [question_id]: value }))} />
         : <View key={question_id} style={styles.card}>
@@ -450,6 +462,7 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
   const { t, language } = useCopy();
   const selectLanguage = useContext(LanguageSetting);
   const [screen, setScreen] = useState<'loading' | 'home' | 'profile' | 'chat' | Assessment>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [onboarding, setOnboarding] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileRetry, setProfileRetry] = useState(0);
@@ -670,7 +683,8 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         </>}
         <Status text={status} />
       </> : accountId && savedProfile === undefined ? <ActivityIndicator />
-        : <Questionnaire key={screen} id={screen} profile={savedProfile ?? null} account={account} />}
+        : <Questionnaire key={screen + ':' + attempt} id={screen} profile={savedProfile ?? null}
+          account={account} retake={() => setAttempt((current) => current + 1)} open={go} />}
     </ScrollView>
   </SafeAreaView>;
 }

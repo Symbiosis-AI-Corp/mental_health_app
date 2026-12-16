@@ -1,6 +1,7 @@
 import { accountRequest, accountSessionToken, initializeAccount } from './account.js';
 import { ageFromBirthDate, regionFromEthnicity } from './profile-details.js';
 import { choiceText, language, questionText, t } from './locale.js';
+import { shuffleQuestions } from './question-order.js';
 
 const assessments = [
   { id: 'anxiety_moderate', title: 'Anxiety', icon: '≈', tone: 'sage', description: 'Reflect on worry, fear, and physical signs of anxiety.' },
@@ -590,7 +591,7 @@ function renderSurvey(active, survey, questions) {
   const submit = element('button', 'See my result', 'button');
   submit.type = 'submit';
   const details = readProfile();
-  const fields = questions.map((item) => fieldFor(item, details));
+  const fields = shuffleQuestions(questions).map((item) => fieldFor(item, details));
   const visibleFields = fields.filter((field) => field.type !== 'hidden');
   progress.max = visibleFields.length || 1;
   progress.hidden = count.hidden = visibleFields.length === 0;
@@ -606,7 +607,8 @@ function renderSurvey(active, survey, questions) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (submit.disabled) return;
-    const data = Object.fromEntries(new FormData(form));
+    const answers = new FormData(form);
+    const data = Object.fromEntries(questions.map(({ question_id }) => [question_id, answers.get(question_id)]));
     submit.disabled = true;
     form.setAttribute('aria-busy', 'true');
     status.textContent = t('Calculating your result…');
@@ -733,8 +735,17 @@ function renderResult(assessment, result, surveyId) {
     });
     guide.append(element('p', 'Request an AI explanation using your score.'), explain, explanation);
   }
-  panel.replaceChildren(summary, guide, element('p', 'Use this result as a starting point for reflection. If these feelings are affecting your daily life, consider discussing them with a qualified healthcare professional.'),
-    button('Retake questionnaire', () => open(assessment)));
+  const actions = element('div', '', 'actions');
+  actions.append(button('Retake questionnaire', () => open(assessment)));
+  if (surveyId === 'dass') {
+    const severity = severityAssessments.find(({ id }) => id.split('_')[0] === assessment.id.split('_')[0]);
+    if (severity) {
+      const startSeverity = button('Take severity questionnaire', () => open(severity));
+      startSeverity.classList.add('secondary');
+      actions.append(startSeverity);
+    }
+  }
+  panel.replaceChildren(summary, guide, element('p', 'Use this result as a starting point for reflection. If these feelings are affecting your daily life, consider discussing them with a qualified healthcare professional.'), actions);
   title.focus();
   flow.scrollIntoView();
 }

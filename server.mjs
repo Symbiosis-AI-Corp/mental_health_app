@@ -31,6 +31,7 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/account.js', ['account.js', 'text/javascript']],
   ['/profile-details.js', ['profile-details.js', 'text/javascript']],
+  ['/question-order.js', ['question-order.js', 'text/javascript']],
   ['/favicon.png', ['favicon.png', 'image/png']],
   ['/apple-touch-icon.png', ['apple-touch-icon.png', 'image/png']],
 ]);

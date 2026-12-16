@@ -45,7 +45,11 @@ h3 { font-size: 1.25rem; letter-spacing: -.03em; }
 .display-ad .adsbygoogle { display: block; }
 .cards { display: grid; gap: .8rem; margin-top: 1rem; }
 #severity-questionnaires-title { margin-top: 1.6rem; }
-.questionnaire-description { max-width: 70ch; margin: 0 0 2rem; }
+.what-it-does { border-block: 1px solid #d3e3ef; padding-block: clamp(1.75rem, 5vw, 3.75rem); }
+.what-it-does h2 { text-align: center; font: 750 clamp(1.5rem, 3vw, 2rem)/1.2 system-ui, sans-serif; letter-spacing: -.025em; }
+.feature-grid { display: grid; gap: 1.75rem; margin-top: clamp(1.5rem, 4vw, 2.5rem); }
+.feature-grid h3::before { content: ""; display: block; width: 2rem; height: .25rem; margin-bottom: .65rem; border-radius: 1rem; background: #397fb4; }
+.feature-grid p { margin: .55rem 0 0; color: #3d5065; }
 .card { display: flex; flex-direction: column; align-items: start; border: 1px solid #d3e3ef; border-radius: 1.25rem; padding: 1.4rem; background: #fff; }
 .card.recommended { border-color: #28648f; }
 .icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; font-size: 1.4rem; border-radius: .65rem; background: #deeffc; margin-bottom: 1.1rem; }
@@ -89,6 +93,7 @@ progress { display: block; width: 100%; accent-color: #28648f; }
 .chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: end; }
 #chat-input { width: 100%; min-height: 44px; max-height: 6rem; border: 1px solid #6c89a1; border-radius: 1rem; padding: .55rem .7rem; font: inherit; resize: vertical; }
 @media (min-width: 48rem) {
+  .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
   .site-header { min-height: 4.75rem; }
   .hero { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
   .hero-art { display: block; }
