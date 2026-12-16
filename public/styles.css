@@ -45,9 +45,7 @@ h3 { font-size: 1.25rem; letter-spacing: -.03em; }
 .display-ad .adsbygoogle { display: block; }
 .cards { display: grid; gap: .8rem; margin-top: 1rem; }
 #severity-questionnaires-title { margin-top: 1.6rem; }
-.questionnaire-guide { padding: 1.2rem; margin-bottom: 2rem; border: 1px solid #d3e3ef; border-radius: 1.25rem; background: #fff; }
-.questionnaire-guide p { max-width: 70ch; }
-.questionnaire-guide p:last-child { margin-bottom: 0; }
+.questionnaire-description { max-width: 70ch; margin: 0 0 2rem; }
 .card { display: flex; flex-direction: column; align-items: start; border: 1px solid #d3e3ef; border-radius: 1.25rem; padding: 1.4rem; background: #fff; }
 .card.recommended { border-color: #28648f; }
 .icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; font-size: 1.4rem; border-radius: .65rem; background: #deeffc; margin-bottom: 1.1rem; }

@@ -576,14 +576,12 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
           <Text style={styles.heading}>{item.title}</Text>
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.heading}>How the questionnaires work</Text>
-          <Text style={styles.body}>Stillpoint helps you reflect on anxiety, depression, and stress symptoms over the past week. Each eight-question severity form shows the estimated severity and how the model distributes its probabilities across five levels, from normal to extremely severe.</Text>
-          <Text style={styles.body}>We used a Long to Short approach. We selected eight questions for each topic from the 42-item Depression Anxiety Stress Scales (DASS-42), then trained machine-learning models to estimate the severity categories from the full assessment using just those eight answers.</Text>
-          <Text style={styles.body}>Sun, Y. H., Luo, H., &amp; Lee, K. (2022). <Text accessibilityRole="link" style={styles.researchLink} onPress={() => {
+        <Text style={styles.body}>
+          Stillpoint helps you check in on anxiety, depression, and stress over the past week. Answer eight questions in a severity questionnaire to get an estimate from normal to extremely severe. The short forms build on the Long to Short research by{' '}
+          <Text accessibilityRole="link" style={styles.researchLink} onPress={() => {
             void Linking.openURL('https://doi.org/10.3758/s13428-021-01771-7').catch(() => setStatus('Couldn’t open the paper. Try again.'));
-          }}>A novel approach for developing efficient and convenient short assessments to approximate a long assessment</Text>. Behavior Research Methods, 54, 2802–2828.</Text>
-        </View>
+          }}>Sun, Luo, and Lee (2022)</Text>.
+        </Text>
         <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
         <View style={styles.navActions}>
           {([['support', 'Support'], ['privacy', 'Privacy policy'], ['terms', 'Terms of use']] as const).map(([path, label]) =>
