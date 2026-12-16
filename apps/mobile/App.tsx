@@ -307,10 +307,12 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
     setStatus('');
     try {
       const data = Object.fromEntries(entries);
+      const token = account.accountId ? await account.getToken() : undefined;
+      if (account.accountId && !token) throw new Error('Your session could not be verified. Sign in again.');
       const { positive, results: probabilities, severity_level: severity } = await request<{
         positive: number; results: number[]; severity_level: number;
       }>('results', {
-        method: 'POST', data: { survey: survey.survey_id, mode: survey.survey_mode, data, duration: (Date.now() - started) / 1000 },
+        token: token ?? undefined, method: 'POST', data: { survey: survey.survey_id, mode: survey.survey_mode, data, duration: (Date.now() - started) / 1000 },
       });
       const validProbability = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
       if (survey.survey_id === 'dass_multiclass') {

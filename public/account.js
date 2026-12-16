@@ -70,11 +70,16 @@ export async function initializeAccount(onSession, onUnavailable) {
   }
 }
 
-export async function accountRequest(path, sessionId, method = 'GET', data) {
+export async function accountSessionToken(sessionId) {
   const session = clerk?.session;
   if (session?.id !== sessionId) throw new Error('Session changed');
   const token = await session.getToken();
   if (!token || clerk.session?.id !== sessionId) throw new Error('Sign in to continue.');
+  return token;
+}
+
+export async function accountRequest(path, sessionId, method = 'GET', data) {
+  const token = await accountSessionToken(sessionId);
   const headers = { Authorization: 'Bearer ' + token };
   if (data) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api/account/' + path, { method, headers, body: data && JSON.stringify(data) });

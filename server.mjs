@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { accountPolicy, handleAccount } from './account.mjs';
+import { accountPolicy, handleAccount, reserveAssessment, userIdFor } from './account.mjs';
 
 const upstream = new URL(process.env.SURVEY_API_URL ??
   'https://kangleelab-legacy-489345092369.northamerica-northeast2.run.app/surveys');
@@ -112,6 +112,22 @@ async function forward(request, response, path, target, fallbackFile) {
     if ((!supported && !multiclass) || !submission.data || typeof submission.data !== 'object' ||
         Array.isArray(submission.data) || !Number.isFinite(submission.duration) || submission.duration < 0) {
       return send(response, 400, '{"message":"Invalid survey submission."}');
+    }
+    if (request.headers.authorization !== undefined) {
+      const userId = await userIdFor(request);
+      if (!userId) return send(response, 401, '{"message":"Your session could not be verified. Sign in again."}');
+      let retryAfter;
+      try {
+        retryAfter = await reserveAssessment(userId);
+      } catch {
+        return send(response, 503, '{"message":"Assessment limits are temporarily unavailable. Please try again."}');
+      }
+      if (retryAfter > 0) {
+        const minutes = Math.ceil(retryAfter / 60);
+        return send(response, 429, JSON.stringify({
+          message: `You’ve reached the limit of five assessments per hour. Try again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+        }), 'application/json', { 'Retry-After': String(retryAfter) });
+      }
     }
     if (multiclass) target = multiclassUpstream;
     body = JSON.stringify(submission);

@@ -42,7 +42,7 @@ const ethnicities = new Set([
   'Other', 'Prefer not to say',
 ]);
 
-async function userIdFor(request) {
+export async function userIdFor(request) {
   const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
   if (!token) return null;
   const { verifyToken } = await import('@clerk/backend');
@@ -58,6 +58,12 @@ async function userIdFor(request) {
     console.warn('Clerk session verification failed', error?.reason ?? error?.name);
     return null;
   }
+}
+
+export async function reserveAssessment(userId) {
+  const retryAfter = await database('rpc/stillpoint_reserve_assessment', {}, 'POST', { p_user_id: userId }, true);
+  if (!Number.isInteger(retryAfter) || retryAfter < 0) throw new Error('Invalid assessment quota response');
+  return retryAfter;
 }
 
 async function database(table, params, method = 'GET', row, returnRow = false) {

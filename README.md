@@ -26,6 +26,8 @@ The Node server serves the frontend and proxies survey and model requests. Quest
 
 ## Accounts and daily feelings
 
+Apply [the assessment rate-limit migration](supabase/add-assessment-rate-limit.sql) before deploying signed-in scoring. Each account can submit five assessments in a rolling hour across all questionnaires and devices. A submission uses a slot when it is sent for scoring, even if scoring later fails.
+
 Stillpoint uses Clerk for login and Supabase Postgres for account data, like the height prediction app. Configure Clerk email sign-in and sign-up, then run [the SQL setup](supabase/setup.sql) in the intended Supabase project. Copy `.env.example` to `.env` and set these values before starting the server.
 
 | Environment variable | Purpose |

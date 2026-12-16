@@ -1,4 +1,4 @@
-import { accountRequest, initializeAccount } from './account.js';
+import { accountRequest, accountSessionToken, initializeAccount } from './account.js';
 import { ageFromBirthDate, regionFromEthnicity } from './profile-details.js';
 import { choiceText, language, questionText, t } from './locale.js';
 
@@ -478,6 +478,11 @@ async function request(path, options) {
   const response = await fetch('/api/' + path, options);
   const payload = await response.json();
   if (payload.code === 'SCORING_UNAVAILABLE') throw new Error(payload.code);
+  if (path === 'results' && [401, 429, 503].includes(response.status)) {
+    const error = new Error(payload.message ?? 'Couldn’t submit your assessment.');
+    error.showMessage = true;
+    throw error;
+  }
   if (!response.ok || payload.message) throw new Error('Survey request failed');
   return payload;
 }
@@ -606,10 +611,12 @@ function renderSurvey(active, survey, questions) {
     form.setAttribute('aria-busy', 'true');
     status.textContent = t('Calculating your result…');
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (accountSession) headers.Authorization = 'Bearer ' + await accountSessionToken(accountSession);
       const result = await request('results', {
         signal: active.controller.signal,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           survey: survey.survey_id, mode: survey.survey_mode, data,
           duration: (performance.now() - started) / 1000,
@@ -617,7 +624,7 @@ function renderSurvey(active, survey, questions) {
       });
       if (session === active) renderResult(active.assessment, result, survey.survey_id);
     } catch (error) {
-      if (session === active) status.textContent = error.message === 'SCORING_UNAVAILABLE'
+      if (session === active) status.textContent = error.showMessage ? error.message : error.message === 'SCORING_UNAVAILABLE'
         ? 'The scoring service couldn’t be reached. Your answers are still here. Try again once the connection is available.'
         : 'We couldn’t calculate your result. Your answers are still here. Please try again.';
     } finally {
