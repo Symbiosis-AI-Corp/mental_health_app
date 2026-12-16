@@ -313,6 +313,8 @@ saveFeeling.addEventListener('click', async () => {
 });
 
 function changeAccount(identity) {
+  chat.querySelector('.chat-window').hidden = !identity;
+  document.querySelector('#chat-sign-in-required').hidden = Boolean(identity);
   chatMessages = [];
   chatThread.replaceChildren();
   chatInput.value = '';
@@ -649,24 +651,24 @@ function resultDial(score) {
   context.lineCap = 'round';
   context.beginPath();
   context.arc(x, y, radius, Math.PI, 2 * Math.PI);
-  context.strokeStyle = '#b8cbbf';
+  context.strokeStyle = '#b9d6eb';
   context.stroke();
   if (score > 0) {
     context.beginPath();
     context.arc(x, y, radius, Math.PI, angle);
-    context.strokeStyle = '#3b7057';
+    context.strokeStyle = '#397fb4';
     context.stroke();
   }
 
   context.beginPath();
   context.moveTo(x, y);
   context.lineTo(x + Math.cos(angle) * 193, y + Math.sin(angle) * 193);
-  context.strokeStyle = '#244b3e';
+  context.strokeStyle = '#235b87';
   context.lineWidth = 8;
   context.stroke();
   context.beginPath();
   context.arc(x, y, 13, 0, 2 * Math.PI);
-  context.fillStyle = '#244b3e';
+  context.fillStyle = '#235b87';
   context.fill();
   return dial;
 }

@@ -374,14 +374,11 @@ function ChatComposer({ account, open }: { account: Account; open: (id: Assessme
           label={`Start ${assessment.title.toLowerCase()} questionnaire`} onPress={() => open(assessment.id as Assessment)} />}
       </View>;
     })}
-    <Text style={styles.body}>{account.accountId
-      ? 'Messages are sent to OpenAI for a reply.'
-      : 'Sign in from Profile to send a message.'}</Text>
-    {account.accountId && <View style={styles.chatCompose}>
+    <View style={styles.chatCompose}>
       <TextInput accessibilityLabel="Your message" placeholder="Write a message…" multiline maxLength={1200}
         style={[styles.input, styles.chatInput]} value={draft} onChangeText={setDraft} />
       <Button label="Send" disabled={busy || !draft.trim()} onPress={() => { void send(); }} />
-    </View>}
+    </View>
     <Status text={status} />
   </>;
 }
@@ -554,11 +551,13 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         <Text style={styles.body}>© 2026 Symbiosis AI Corp.</Text>
       </> : screen === 'chat' ? <>
         <Text style={styles.title}>Chat</Text>
-        <View style={styles.chatBubble}>
-          <Text style={styles.body}>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</Text>
-          <Text style={styles.label}>How are you feeling today?</Text>
-        </View>
-        <ChatComposer account={account} open={go} />
+        {accountId ? <>
+          <View style={styles.chatBubble}>
+            <Text style={styles.body}>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</Text>
+            <Text style={styles.label}>How are you feeling today?</Text>
+          </View>
+          <ChatComposer account={account} open={go} />
+        </> : <Text style={styles.body}>You need to be logged in to chat.</Text>}
       </> : screen === 'profile' ? <>
         <Text style={styles.title}>Your profile</Text>
         {onboarding && <Text style={styles.body}>{productDescription} Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.</Text>}
@@ -618,28 +617,28 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f7f8f3' },
+  safe: { flex: 1, backgroundColor: '#f5faff' },
   page: { padding: 18, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
   navActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chatBubble: { alignSelf: 'flex-start', maxWidth: '88%', gap: 8, backgroundColor: '#dcebe1', borderRadius: 18, padding: 14, borderBottomLeftRadius: 5 },
-  chatUser: { alignSelf: 'flex-end', backgroundColor: '#ebe4f4', borderBottomLeftRadius: 18, borderBottomRightRadius: 5 },
+  chatBubble: { alignSelf: 'flex-start', maxWidth: '88%', gap: 8, backgroundColor: '#deeffc', borderRadius: 18, padding: 14, borderBottomLeftRadius: 5 },
+  chatUser: { alignSelf: 'flex-end', backgroundColor: '#dceaff', borderBottomLeftRadius: 18, borderBottomRightRadius: 5 },
   chatCompose: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   chatInput: { flex: 1, minHeight: 48, maxHeight: 110 },
-  brand: { color: '#244b3e', fontSize: 23, fontWeight: '800' },
-  hero: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: '#dcebe1' },
-  card: { gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#dce4d9', backgroundColor: 'white' },
-  title: { color: '#202f29', fontSize: 30, fontWeight: '700', letterSpacing: -.7 },
-  heading: { color: '#202f29', fontSize: 22, fontWeight: '700' },
-  body: { color: '#202f29', fontSize: 16, lineHeight: 23 },
-  label: { color: '#202f29', fontSize: 16, fontWeight: '600' },
+  brand: { color: '#235b87', fontSize: 23, fontWeight: '800' },
+  hero: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: '#deeffc' },
+  card: { gap: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#d3e3ef', backgroundColor: 'white' },
+  title: { color: '#192334', fontSize: 30, fontWeight: '700', letterSpacing: -.7 },
+  heading: { color: '#192334', fontSize: 22, fontWeight: '700' },
+  body: { color: '#192334', fontSize: 16, lineHeight: 23 },
+  label: { color: '#192334', fontSize: 16, fontWeight: '600' },
   field: { gap: 6 },
-  choice: { backgroundColor: '#f7f8f3', borderWidth: 1, borderColor: '#819588', borderRadius: 12, padding: 11 },
-  selected: { backgroundColor: '#c6e2cc', borderColor: '#244b3e' },
-  input: { fontSize: 16, color: '#202f29', borderWidth: 1, borderColor: '#819588', borderRadius: 10, padding: 11, backgroundColor: 'white' },
-  button: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: '#244b3e', alignSelf: 'flex-start', borderWidth: 1, borderColor: '#244b3e' },
+  choice: { backgroundColor: '#f5faff', borderWidth: 1, borderColor: '#6c89a1', borderRadius: 12, padding: 11 },
+  selected: { backgroundColor: '#c6e4fb', borderColor: '#235b87' },
+  input: { fontSize: 16, color: '#192334', borderWidth: 1, borderColor: '#6c89a1', borderRadius: 10, padding: 11, backgroundColor: 'white' },
+  button: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: '#235b87', alignSelf: 'flex-start', borderWidth: 1, borderColor: '#235b87' },
   buttonText: { color: 'white', fontSize: 15, fontWeight: '700' },
-  secondary: { backgroundColor: '#f7f8f3' },
-  secondaryText: { color: '#244b3e' },
+  secondary: { backgroundColor: '#f5faff' },
+  secondaryText: { color: '#235b87' },
   disabled: { opacity: 0.5 },
 });

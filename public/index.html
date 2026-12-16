@@ -92,7 +92,8 @@
     </section>
     <section id="chat" class="flow" hidden aria-labelledby="chat-title">
       <h1 id="chat-title" tabindex="-1">Chat</h1>
-      <div class="chat-window">
+      <p id="chat-sign-in-required">You need to be logged in to chat.</p>
+      <div class="chat-window" hidden>
         <div id="chat-scroll" class="chat-scroll" aria-label="Conversation" role="log" tabindex="0">
           <div class="chat-message">
             <p>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</p>
@@ -101,9 +102,8 @@
           <ol id="chat-messages" class="chat-thread"></ol>
         </div>
         <form id="chat-form">
-          <p id="chat-disclosure">Sign in to chat. Messages are sent to OpenAI for a reply.</p>
           <div class="chat-compose">
-            <textarea id="chat-input" name="message" aria-label="Your message" aria-describedby="chat-disclosure" placeholder="Write a message…" rows="1" maxlength="1200" required></textarea>
+            <textarea id="chat-input" name="message" aria-label="Your message" placeholder="Write a message…" rows="1" maxlength="1200" required></textarea>
             <button class="button" type="submit">Send</button>
           </div>
           <p id="chat-status" class="notice" role="status"></p>
