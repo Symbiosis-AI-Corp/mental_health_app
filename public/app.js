@@ -1,5 +1,6 @@
 import { accountRequest, initializeAccount } from './account.js';
 import { ageFromBirthDate, regionFromEthnicity } from './profile-details.js';
+import { choiceText, language, questionText, t } from './locale.js';
 
 const assessments = [
   { id: 'anxiety_moderate', title: 'Anxiety', icon: '≈', tone: 'sage', description: 'Reflect on worry, fear, and physical signs of anxiety.' },
@@ -54,30 +55,31 @@ chatForm.addEventListener('submit', async (event) => {
   if (!content || chatSend.disabled) return;
   const identity = accountSession;
   if (!identity) {
-    chatStatus.textContent = 'Sign in to send a message.';
+    chatStatus.textContent = t('Sign in to send a message.');
     return;
   }
   const input = [...chatMessages.slice(-6), { role: 'user', content }];
   chatSend.disabled = true;
-  chatStatus.textContent = 'Waiting for a reply…';
-  const userBubble = element('li', 'You: ' + content, 'chat-message chat-user');
+  chatStatus.textContent = t('Waiting for a reply…');
+  const userBubble = element('li', t('You') + ': ' + content, 'chat-message chat-user');
   chatThread.append(userBubble);
   userBubble.scrollIntoView({ block: 'nearest' });
   try {
-    const { reply, suggestion } = await accountRequest('chat', identity, 'POST', { messages: input });
+    const { reply, suggestion } = await accountRequest('chat', identity, 'POST', { messages: input, language });
     if (accountSession !== identity) return;
     chatMessages = [...input, { role: 'assistant', content: reply }];
     if (chatInput.value.trim() === content) chatInput.value = '';
     const bubble = element('li', '', 'chat-message');
     bubble.append(element('p', 'Stillpoint: ' + reply));
     const assessment = assessments.find(({ id }) => id === suggestion + '_moderate');
-    if (assessment) bubble.append(button('Start ' + assessment.title.toLowerCase() + ' questionnaire', () => open(assessment)));
+    if (assessment) bubble.append(button(language === 'zh-CN' ? '开始填写' + t(assessment.title) + '问卷'
+      : 'Start ' + assessment.title.toLowerCase() + ' questionnaire', () => open(assessment)));
     chatThread.append(bubble);
     bubble.scrollIntoView({ block: 'nearest' });
     chatStatus.textContent = '';
   } catch (error) {
     userBubble.remove();
-    if (accountSession === identity) chatStatus.textContent = error.message;
+    if (accountSession === identity) chatStatus.textContent = t(error.message);
   } finally {
     if (accountSession === identity) chatSend.disabled = false;
   }
@@ -85,7 +87,7 @@ chatForm.addEventListener('submit', async (event) => {
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
-  node.textContent = content;
+  node.textContent = t(content);
   if (className) node.className = className;
   return node;
 }
@@ -128,8 +130,8 @@ for (const mood of moods) {
       document.querySelector('#cards').append(card);
     }
     document.querySelector('#suggestion').textContent = selected
-      ? 'Suggested for you: ' + selected.title
-      : 'Choose any questionnaire you’d like to explore.';
+      ? (language === 'zh-CN' ? '为你推荐：' + t(selected.title) : 'Suggested for you: ' + selected.title)
+      : t('Choose any questionnaire you’d like to explore.');
     if (!accountSession) document.querySelector('#questionnaires-title').focus();
   });
 }
@@ -186,7 +188,7 @@ profileForm.addEventListener('submit', async (event) => {
   const previous = readProfile();
   const age = ageFromBirthDate(details.date_of_birth);
   if (details.date_of_birth && (age === null || age < 16 || age > 120)) {
-    profileStatus.textContent = 'Enter a valid date of birth for an age between 16 and 120.';
+    profileStatus.textContent = t('Enter a valid date of birth for an age between 16 and 120.');
     return;
   }
   details.name = details.name.trim();
@@ -233,7 +235,7 @@ document.querySelector('#clear-profile').addEventListener('click', async () => {
       localStorage.removeItem(profileKey);
     }
     loadProfileForm();
-    profileStatus.textContent = 'Profile cleared.';
+    profileStatus.textContent = t('Profile cleared.');
   } catch {
     if (accountSession === identity) profileStatus.textContent = 'Couldn’t clear your profile. Try again.';
   } finally {
@@ -251,13 +253,13 @@ function localDay() {
 }
 
 const moodLabels = new Map([...moods].map((mood) => [mood.dataset.mood, mood.textContent]));
-const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+const dayFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
 let historyRevision = 0;
 let savingFeeling = false;
 
 async function loadFeelings(identity) {
   const revision = ++historyRevision;
-  historyStatus.textContent = 'Loading feelings…';
+  historyStatus.textContent = t('Loading feelings…');
   try {
     const { feelings } = await accountRequest('feelings', identity);
     if (accountSession !== identity || revision !== historyRevision) return;
@@ -295,11 +297,11 @@ saveFeeling.addEventListener('click', async () => {
   if (!identity || !chosenMood || savingFeeling) return;
   savingFeeling = true;
   saveFeeling.disabled = true;
-  dailyStatus.textContent = 'Saving today’s feeling…';
+  dailyStatus.textContent = t('Saving today’s feeling…');
   try {
     await accountRequest('feelings', identity, 'PUT', { day: localDay(), mood: chosenMood });
     if (accountSession === identity) {
-      dailyStatus.textContent = 'Saved to your daily feelings.';
+      dailyStatus.textContent = t('Saved to your daily feelings.');
       if (!profile.hidden) await loadFeelings(identity);
     }
   } catch (error) {
@@ -342,9 +344,9 @@ function changeAccount(identity) {
   dailyActions.hidden = !identity;
   saveFeeling.disabled = !chosenMood || !identity;
   historySection.hidden = !identity;
-  profileStorage.textContent = identity
+  profileStorage.textContent = t(identity
     ? 'Optional profile details are saved to your account.'
-    : 'Guest profile details are saved in this browser. Sign in to save a profile and track your daily feelings.';
+    : 'Guest profile details are saved in this browser. Sign in to save a profile and track your daily feelings.');
   loadProfileForm();
   setProfileBusy(Boolean(identity));
   if (identity) {
@@ -363,7 +365,7 @@ function refreshAccountProfile() {
   const identity = accountSession;
   setProfileBusy(true);
   document.querySelector('#retry-profile').hidden = true;
-  profileStatus.textContent = 'Loading your account profile…';
+  profileStatus.textContent = t('Loading your account profile…');
   const pending = loadAccountProfile(identity).finally(() => {
     if (profileLoad === pending) profileLoad = undefined;
   });
@@ -431,7 +433,7 @@ function showHomeRoute() {
   document.querySelector('#startup-status').hidden = true;
   document.querySelector('#profile-intro').hidden = !onboarding;
   document.querySelector('#skip-profile').hidden = !onboarding;
-  profileForm.querySelector('[type="submit"]').textContent = onboarding ? 'Save and continue' : 'Save profile';
+  profileForm.querySelector('[type="submit"]').textContent = t(onboarding ? 'Save and continue' : 'Save profile');
   profile.hidden = !showProfile;
   home.hidden = showProfile || showChat;
   chat.hidden = !showChat;
@@ -456,7 +458,7 @@ window.addEventListener('hashchange', () => {
   if (accountInitialized) showHomeRoute();
 });
 const accountReady = initializeAccount(changeAccount, (message = 'Sign-in is temporarily unavailable.') => {
-  profileStorage.textContent = message;
+  profileStorage.textContent = t(message);
 });
 void accountReady.then(async () => {
   const loaded = await (profileLoad ?? true);
@@ -516,7 +518,7 @@ async function open(assessment) {
   chat.hidden = true;
   flow.hidden = false;
   profile.hidden = true;
-  title.textContent = assessment.title + ' questionnaire';
+  title.textContent = language === 'zh-CN' ? t(assessment.title) + '问卷' : assessment.title + ' questionnaire';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   title.focus();
   panel.replaceChildren(notice('Loading questionnaire…'));
@@ -536,7 +538,7 @@ async function open(assessment) {
 function fieldFor(item, details) {
   const { question_id: id, question_text: label, question } = item;
   const wrapper = element('div', '', 'field');
-  const caption = element('label', label);
+  const caption = element('label', questionText(id, label));
   caption.htmlFor = 'field-' + id;
   const field = document.createElement(question.type === 'number' ? 'input' : 'select');
   field.id = caption.htmlFor;
@@ -552,8 +554,8 @@ function fieldFor(item, details) {
       if (!field.validity.valid) field.value = '';
     }
   } else {
-    field.append(new Option('Choose an answer', '', true, true));
-    for (const choice of question.choices) field.append(new Option(choice.text, choice.value));
+    field.append(new Option(t('Choose an answer'), '', true, true));
+    question.choices.forEach((choice, index) => field.append(new Option(choiceText(id, choice, index), choice.value)));
     const value = id === 'region' && Object.hasOwn(details, 'ethnicity')
       ? (details.ethnicity ? regionFromEthnicity(details.ethnicity) : '') : details[id];
     if ((id === 'gender' || id === 'region') && value) {
@@ -591,7 +593,7 @@ function renderSurvey(active, survey, questions) {
   const answered = () => {
     const complete = visibleFields.filter((field) => field.querySelector('input, select').value !== '').length;
     progress.value = complete;
-    count.textContent = complete + ' of ' + visibleFields.length + ' answered';
+    count.textContent = language === 'zh-CN' ? `已回答 ${complete}/${visibleFields.length} 题` : complete + ' of ' + visibleFields.length + ' answered';
   };
   form.addEventListener('input', answered);
   answered();
@@ -602,7 +604,7 @@ function renderSurvey(active, survey, questions) {
     const data = Object.fromEntries(new FormData(form));
     submit.disabled = true;
     form.setAttribute('aria-busy', 'true');
-    status.textContent = 'Calculating your result…';
+    status.textContent = t('Calculating your result…');
     try {
       const result = await request('results', {
         signal: active.controller.signal,
@@ -685,12 +687,13 @@ function renderResult(assessment, result, surveyId) {
   }
   if (!multiclass && !validProbability(result.positive)) throw new Error('Unexpected model result');
   const score = multiclass ? Math.min(1, probabilities.slice(2).reduce((sum, value) => sum + value, 0)) : result.positive;
-  const label = multiclass ? 'Model likelihood of moderate or higher severity'
-    : 'Model likelihood of moderate ' + assessment.title.toLowerCase();
+  const label = multiclass ? t('Model likelihood of moderate or higher severity')
+    : language === 'zh-CN' ? '模型估计为中度' + t(assessment.title) + '的概率'
+      : 'Model likelihood of moderate ' + assessment.title.toLowerCase();
   setDisplayAdVisible(false);
-  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 });
   const summary = element('div', '', 'result');
-  if (multiclass) summary.append(element('p', 'Estimated severity: ' + levels[result.severity_level]));
+  if (multiclass) summary.append(element('p', (language === 'zh-CN' ? '估计严重程度：' : 'Estimated severity: ') + t(levels[result.severity_level])));
   summary.append(element('p', label), resultDial(score), element('strong', percent.format(score)));
   if (multiclass) {
     const breakdown = element('dl', '', 'severity-breakdown');
@@ -698,7 +701,7 @@ function renderResult(assessment, result, surveyId) {
       element('dt', level), element('dd', percent.format(probabilities[index]))));
     summary.append(breakdown);
   }
-  title.textContent = assessment.title + ' result';
+  title.textContent = language === 'zh-CN' ? t(assessment.title) + '筛查结果' : assessment.title + ' result';
   const guide = element('section', '', 'field');
   guide.append(element('h2', 'What your result means'),
     element('p', multiclass
@@ -709,15 +712,15 @@ function renderResult(assessment, result, surveyId) {
     const explanation = notice('');
     const explain = button('Explain my result', async () => {
       explain.disabled = true;
-      explanation.textContent = 'Preparing your explanation…';
+      explanation.textContent = t('Preparing your explanation…');
       try {
         const { explanation: reply } = await accountRequest('result-explanation', identity, 'POST', {
-          topic: assessment.id.split('_')[0], ...(multiclass ? { probabilities } : { positive: score }),
+          topic: assessment.id.split('_')[0], language, ...(multiclass ? { probabilities } : { positive: score }),
         });
         explanation.textContent = reply;
         explain.hidden = true;
       } catch {
-        explanation.textContent = 'An AI explanation is unavailable right now. You can still use the guide above.';
+        explanation.textContent = t('An AI explanation is unavailable right now. You can still use the guide above.');
         explain.disabled = false;
       }
     });

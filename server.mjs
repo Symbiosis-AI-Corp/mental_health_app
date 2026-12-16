@@ -21,6 +21,9 @@ const multiclassRoutes = new Set([
 const multiclassModes = new Set(
   Array.from(multiclassRoutes, (id) => id.replaceAll('_', '-')));
 const assets = new Map([
+  ['/locale.js', ['locale.js', 'text/javascript']],
+  ['/zh-CN.json', ['zh-CN.json', 'application/json']],
+  ['/dass-zh-CN.json', ['dass-zh-CN.json', 'application/json']],
   ['/support', ['support.html', 'text/html']],
   ['/privacy', ['privacy.html', 'text/html']],
   ['/terms', ['terms.html', 'text/html']],

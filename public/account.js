@@ -1,3 +1,5 @@
+import { t } from './locale.js';
+
 let clerk;
 
 function loadScript(src, publishableKey) {
@@ -54,7 +56,7 @@ export async function initializeAccount(onSession, onUnavailable) {
     let previous;
     const update = () => {
       const id = clerk.session?.id ?? null;
-      accountButton.textContent = id ? 'Sign out' : 'Sign in';
+      accountButton.textContent = t(id ? 'Sign out' : 'Sign in');
       manageAccount.hidden = !id;
       if (id !== previous) {
         previous = id;

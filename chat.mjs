@@ -21,7 +21,8 @@ export async function handleChat(id, data) {
     return [400, { message: 'Send a message of up to 1,200 characters.' }];
   }
 
-  const [status, output] = await generateText(id, instructions,
+  const replyLanguage = data.language === 'zh-CN' ? ' Reply in Simplified Chinese, keeping the survey marker in its specified format.' : '';
+  const [status, output] = await generateText(id, instructions + replyLanguage,
     messages.map(({ role, content }) => ({ role, content: content.trim() })));
   if (status === 429) return [429, { message: 'Chat is busy. Try again in a minute.' }];
   if (status !== 200) return [status, { message: 'Chat couldn’t reply right now. Please try again.' }];
@@ -96,7 +97,8 @@ export async function explainResult(id, data) {
     'Do not infer individual symptoms, causes, prognosis, or safety. Do not recommend treatment, assign a severity label to a binary result, or change any reported values.',
     'Return plain text only.',
   ].join(' ');
-  const [status, explanation] = await generateText(id, prompt, JSON.stringify({ topic, ...result }));
+  const responseLanguage = data.language === 'zh-CN' ? ' Explain the result in Simplified Chinese.' : '';
+  const [status, explanation] = await generateText(id, prompt + responseLanguage, JSON.stringify({ topic, ...result }));
   return status === 200 ? [200, { explanation: explanation.slice(0, 1200) }]
     : [status, { message: 'An AI explanation is unavailable right now. The guide below your score can still help you interpret it.' }];
 }

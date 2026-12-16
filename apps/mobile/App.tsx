@@ -1,6 +1,20 @@
 import { ClerkProvider, useAuth, useSignIn, useSignUp } from '@clerk/clerk-expo';
 import * as SecureStore from 'expo-secure-store';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import chinese from '../../public/zh-CN.json';
+import dassChinese from '../../public/dass-zh-CN.json';
+
+type Language = 'en' | 'zh-CN';
+const Locale = createContext<Language>('en');
+const LanguageSetting = createContext<(language: Language) => void>(() => {});
+const copy: Record<string, string> = chinese;
+const items: Record<string, string> = dassChinese.items;
+const choices: Record<string, string> = dassChinese.choices;
+
+function useCopy() {
+  const language = useContext(Locale);
+  return { language, t: (text: string) => language === 'zh-CN' ? copy[text] ?? text : text };
+}
 import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -103,46 +117,51 @@ function loadQuestionnaire(id: Assessment) {
 }
 
 function Button({ label, onPress, secondary, disabled }: { label: string; onPress: () => void; secondary?: boolean; disabled?: boolean }) {
+  const { t } = useCopy();
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
     style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
-    <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
+    <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{t(label) }</Text>
   </Pressable>;
 }
 
 function Input({ label, value, onChange, kind }: {
   label: string; value: string; onChange: (value: string) => void; kind?: 'number' | 'email' | 'password';
 }) {
+  const { t } = useCopy();
   return <View style={styles.field}>
-    <Text style={styles.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange}
+    <Text style={styles.label}>{t(label) }</Text>
+    <TextInput accessibilityLabel={t(label)} style={styles.input} value={value} onChangeText={onChange}
       autoCapitalize={kind === 'email' ? 'none' : 'sentences'} secureTextEntry={kind === 'password'}
       keyboardType={kind === 'email' ? 'email-address' : kind === 'number' ? 'number-pad' : 'default'} />
   </View>;
 }
 
 function Status({ text }: { text: string }) {
-  return text ? <Text accessibilityLiveRegion="polite" style={styles.body}>{text}</Text> : null;
+  const { t } = useCopy();
+  return text ? <Text accessibilityLiveRegion="polite" style={styles.body}>{t(text) }</Text> : null;
 }
 
 function ProfileSelect({ label, value, options, onChange }: {
   label: string; value: string; options: string[]; onChange: (value: string) => void;
 }) {
+  const { t } = useCopy();
   const [expanded, setExpanded] = useState(false);
   return <View style={styles.field}>
-    <Text style={styles.label}>{label}</Text>
+    <Text style={styles.label}>{t(label) }</Text>
     <Pressable style={styles.choice} accessibilityRole="button" accessibilityLabel={label + ': ' + (value || 'Optional')}
       accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}>
-      <Text style={styles.body}>{value || 'Select ' + label.toLowerCase() + ' (optional)'} ▾</Text>
+      <Text style={styles.body}>{t(value || 'Select ' + label.toLowerCase() + ' (optional)')} ▾</Text>
     </Pressable>
     {expanded && ['', ...options].map((option) => <Pressable key={option} accessibilityRole="radio"
       accessibilityState={{ checked: option === value }} style={[styles.choice, option === value && styles.selected]}
       onPress={() => { onChange(option); setExpanded(false); }}>
-      <Text style={styles.body}>{option || 'Leave blank'}</Text>
+      <Text style={styles.body}>{t(option || 'Leave blank')}</Text>
     </Pressable>)}
   </View>;
 }
 
 function AuthForm() {
+  const { t } = useCopy();
   const signIn = useSignIn();
   const signUp = useSignUp();
   const [register, setRegister] = useState(false);
@@ -208,7 +227,7 @@ function AuthForm() {
   }
 
   return <View style={styles.card}>
-    <Text style={styles.heading}>{register ? 'Create your account' : 'Sign in'}</Text>
+    <Text style={styles.heading}>{t(register ? 'Create your account' : 'Sign in')}</Text>
     {step === 'address' ? <Input label="Email address" value={email} onChange={setEmail} kind="email" />
       : <Input label={step === 'password' ? 'Password' : 'Email verification code'} value={secret} onChange={setSecret}
           kind={step === 'password' ? 'password' : 'number'} />}
@@ -226,6 +245,11 @@ function AuthForm() {
 }
 
 function Questionnaire({ id, profile, account }: { id: Assessment; profile: Profile | null; account: Account }) {
+  const { t, language } = useCopy();
+  function displayQuestion(key: string, label: string) {
+    const item = /^Q([0-9]+)A?$/.exec(key)?.[1];
+    return language === 'zh-CN' && item ? items[item] ?? t(label) : t(label);
+  }
   const [survey, setSurvey] = useState<Definition>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
@@ -234,7 +258,7 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
   const [explanationStatus, setExplanationStatus] = useState('');
   const [explaining, setExplaining] = useState(false);
   const levels = ['Normal', 'Mild', 'Moderate', 'Severe', 'Extremely severe'];
-  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 });
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [started, setStarted] = useState(0);
@@ -316,7 +340,7 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
       if (!token) throw new Error('Sign in to continue.');
       const { explanation: reply } = await request<{ explanation: string }>('account/result-explanation', {
         token, method: 'POST', data: {
-          topic: id.split('_')[0],
+          topic: id.split('_')[0], language,
           ...(result.probabilities ? { probabilities: result.probabilities } : { positive: result.score }),
         },
       });
@@ -330,38 +354,39 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
   }
 
   return <>
-    <Text style={styles.title}>{assessment.title}</Text>
+    <Text style={styles.title}>{t(assessment.title) }</Text>
     {result !== undefined ? <View style={styles.hero}>
-      {result.severity !== undefined && <Text style={styles.label}>Estimated severity: {levels[result.severity]}</Text>}
-      <Text style={styles.body}>{result.probabilities ? 'Model likelihood of moderate or higher severity'
-        : 'Model likelihood of moderate ' + assessment.title.toLowerCase()}</Text>
+      {result.severity !== undefined && <Text style={styles.label}>{language === 'zh-CN' ? '估计严重程度：' : 'Estimated severity: '}{t(levels[result.severity])}</Text>}
+      <Text style={styles.body}>{result.probabilities ? t('Model likelihood of moderate or higher severity')
+        : language === 'zh-CN' ? '模型估计为中度' + t(assessment.title) + '的概率'
+          : 'Model likelihood of moderate ' + assessment.title.toLowerCase()}</Text>
       <Text style={styles.title}>{percent.format(result.score)}</Text>
       {result.probabilities?.map((value, index) =>
-        <Text key={levels[index]} style={styles.body}>{levels[index]}: {percent.format(value)}</Text>)}
-      <Text accessibilityRole="header" style={styles.heading}>What your result means</Text>
-      <Text style={styles.body}>{result.probabilities
+        <Text key={levels[index]} style={styles.body}>{t(levels[index])}: {percent.format(value)}</Text>)}
+      <Text accessibilityRole="header" style={styles.heading}>{t("What your result means")}</Text>
+      <Text style={styles.body}>{t(result.probabilities
         ? 'The estimated severity is the category the model rated most likely. The overall percentage adds the probabilities for moderate, severe, and extremely severe.'
-        : 'The percentage is the model’s estimate of how likely your answers are to fall in the moderate screening category.'}</Text>
+        : 'The percentage is the model’s estimate of how likely your answers are to fall in the moderate screening category.')}</Text>
       {account.accountId && !explanation && <>
-        <Text style={styles.body}>Request an AI explanation using your score.</Text>
+        <Text style={styles.body}>{t("Request an AI explanation using your score.")}</Text>
         <Button label="Explain my result" disabled={explaining} onPress={() => { void requestExplanation(); }} />
       </>}
       {explanation && <Text style={styles.body} accessibilityLiveRegion="polite">{explanation}</Text>}
       <Status text={explanationStatus} />
-      <Text style={styles.body}>If these feelings affect your daily life, consider discussing them with a qualified healthcare professional.</Text>
+      <Text style={styles.body}>{t("If these feelings affect your daily life, consider discussing them with a qualified healthcare professional.")}</Text>
     </View> : survey ? <>
-      <Text style={styles.body}>Answer based on how you felt over the past week. Submitting sends your answers to the survey service.</Text>
-      {savedAnswers.size > 0 && <Text style={styles.body}>Saved profile details will be included with your answers.</Text>}
+      <Text style={styles.body}>{t("Answer based on how you felt over the past week. Submitting sends your answers to the survey service.")}</Text>
+      {savedAnswers.size > 0 && <Text style={styles.body}>{t("Saved profile details will be included with your answers.")}</Text>}
       {questions.filter(({ question_id }) => !savedAnswers.has(question_id)).map(({ question_id, question_text, question }) =>
-        question.type === 'number' ? <Input key={question_id} label={question_text} kind="number" value={answers[question_id] ?? ''}
+        question.type === 'number' ? <Input key={question_id} label={displayQuestion(question_id, question_text)} kind="number" value={answers[question_id] ?? ''}
           onChange={(value) => setAnswers((previous) => ({ ...previous, [question_id]: value }))} />
         : <View key={question_id} style={styles.card}>
-          <Text style={styles.label}>{question_text}</Text>
-          {question.choices?.map((choice) => <Pressable key={choice.value} accessibilityRole="radio"
+          <Text style={styles.label}>{displayQuestion(question_id, question_text)}</Text>
+          {question.choices?.map((choice, index) => <Pressable key={choice.value} accessibilityRole="radio"
             accessibilityState={{ checked: answers[question_id] === choice.value }}
             style={[styles.choice, answers[question_id] === choice.value && styles.selected]}
             onPress={() => setAnswers((previous) => ({ ...previous, [question_id]: choice.value }))}>
-            <Text style={styles.body}>{choice.text}</Text>
+            <Text style={styles.body}>{language === 'zh-CN' && /^Q[0-9]+A?$/.test(question_id) ? choices[String(index)] ?? t(choice.text) : t(choice.text)}</Text>
           </Pressable>)}
         </View>)}
       <Button label={busy ? 'Calculating…' : 'See my result'} onPress={submit} disabled={busy} />
@@ -371,6 +396,7 @@ function Questionnaire({ id, profile, account }: { id: Assessment; profile: Prof
 }
 
 function ChatComposer({ account, open }: { account: Account; open: (id: Assessment) => void }) {
+  const { t, language } = useCopy();
   type Turn = { role: 'user' | 'assistant'; content: string; suggestion?: string | null };
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
@@ -387,7 +413,7 @@ function ChatComposer({ account, open }: { account: Account; open: (id: Assessme
       const token = await account.getToken();
       if (!token) throw new Error('Sign in to send a message.');
       const { reply, suggestion } = await request<{ reply: string; suggestion: string | null }>('account/chat', {
-        token, method: 'POST', data: { messages: input.map(({ role, content }) => ({ role, content })) },
+        token, method: 'POST', data: { language, messages: input.map(({ role, content }) => ({ role, content })) },
       });
       setTurns([...turns, { role: 'user', content }, { role: 'assistant', content: reply, suggestion }]);
       setDraft((current) => current.trim() === content ? '' : current);
@@ -403,14 +429,14 @@ function ChatComposer({ account, open }: { account: Account; open: (id: Assessme
     {turns.map(({ role, content, suggestion }, index) => {
       const assessment = moods.find((item) => item.id === suggestion + '_moderate');
       return <View key={index} style={[styles.chatBubble, role === 'user' && styles.chatUser]}>
-        <Text style={styles.label}>{role === 'user' ? 'You' : 'Stillpoint'}</Text>
+        <Text style={styles.label}>{role === 'user' ? t('You') : 'Stillpoint'}</Text>
         <Text style={styles.body}>{content}</Text>
         {assessment && assessment.id !== 'okay' && <Button secondary
-          label={`Start ${assessment.title.toLowerCase()} questionnaire`} onPress={() => open(assessment.id as Assessment)} />}
+          label={language === 'zh-CN' ? '开始填写' + t(assessment.title) + '问卷' : `Start ${assessment.title.toLowerCase()} questionnaire`} onPress={() => open(assessment.id as Assessment)} />}
       </View>;
     })}
     <View style={styles.chatCompose}>
-      <TextInput accessibilityLabel="Your message" placeholder="Write a message…" multiline maxLength={1200}
+      <TextInput accessibilityLabel={t('Your message')} placeholder={t('Write a message…')} multiline maxLength={1200}
         style={[styles.input, styles.chatInput]} value={draft} onChangeText={setDraft} />
       <Button label="Send" disabled={busy || !draft.trim()} onPress={() => { void send(); }} />
     </View>
@@ -419,6 +445,8 @@ function ChatComposer({ account, open }: { account: Account; open: (id: Assessme
 }
 
 function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) {
+  const { t, language } = useCopy();
+  const selectLanguage = useContext(LanguageSetting);
   const [screen, setScreen] = useState<'loading' | 'home' | 'profile' | 'chat' | Assessment>('loading');
   const [onboarding, setOnboarding] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -540,6 +568,8 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
   return <SafeAreaView style={styles.safe}>
     <View style={styles.nav}>
       <Text style={styles.brand}>✳ Stillpoint</Text>
+      <Button secondary label={language === 'en' ? '简体中文' : 'English'}
+        onPress={() => selectLanguage(language === 'en' ? 'zh-CN' : 'en')} />
       {!onboarding && screen !== 'loading' &&
         <View style={styles.navActions}>
           {screen === 'home' && <Button secondary label="Chat" onPress={() => go('chat')} />}
@@ -549,13 +579,13 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
     <ScrollView key={screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {screen === 'loading' ? <ActivityIndicator /> : screen === 'home' ? <>
         <View style={styles.hero}>
-          <Text style={styles.title}>Mental health screening</Text>
-          <Text style={styles.body}>{productDescription}</Text>
-          <Text style={styles.heading}>How are you feeling today?</Text>
-          <Text style={styles.body}>Choose what feels closest to get a questionnaire suggestion.</Text>
+          <Text style={styles.title}>{t("Mental health screening")}</Text>
+          <Text style={styles.body}>{t(productDescription) }</Text>
+          <Text style={styles.heading}>{t("How are you feeling today?")}</Text>
+          <Text style={styles.body}>{t("Choose what feels closest to get a questionnaire suggestion.")}</Text>
           {moods.map((item) => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked: mood?.id === item.id }}
             style={[styles.choice, mood?.id === item.id && styles.selected]} onPress={() => { setMood(item); setStatus(''); }}>
-            <Text style={styles.body}>{item.feeling}</Text>
+            <Text style={styles.body}>{t(item.feeling) }</Text>
           </Pressable>)}
           {accountId && mood && <Button label="Save today’s feeling" disabled={busy} onPress={() => {
             void action(async () => {
@@ -566,42 +596,42 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
           {!accountId && mood && canSignIn && <Button secondary label="Sign in to save daily feelings" onPress={() => go('profile')} />}
           <Status text={status} />
         </View>
-        <Text style={styles.heading}>{mood?.title ? 'Suggested questionnaire' : 'Questionnaires'}</Text>
+        <Text style={styles.heading}>{t(mood?.title ? 'Suggested questionnaire' : 'Questionnaires')}</Text>
         {ordered.map((item) => <View key={item.id} style={styles.card}>
-          <Text style={styles.heading}>{item.title}</Text>
+          <Text style={styles.heading}>{t(item.title) }</Text>
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}
-        <Text style={styles.heading}>Severity questionnaires</Text>
+        <Text style={styles.heading}>{t("Severity questionnaires")}</Text>
         {severityAssessments.map((item) => <View key={item.id} style={styles.card}>
-          <Text style={styles.heading}>{item.title}</Text>
+          <Text style={styles.heading}>{t(item.title) }</Text>
           <Button secondary label="Start questionnaire" onPress={() => go(item.id)} />
         </View>)}
         <Text style={styles.body}>
-          Stillpoint helps you check in on anxiety, depression, and stress over the past week. Answer eight questions in a severity questionnaire to get an estimate from normal to extremely severe. The short forms build on the Long to Short research by{' '}
+          {t('Stillpoint helps you check in on anxiety, depression, and stress over the past week. Answer eight questions in a severity questionnaire to get an estimate from normal to extremely severe. The short forms build on the Long to Short research by')}{' '}
           <Text accessibilityRole="link" style={styles.researchLink} onPress={() => {
             void Linking.openURL('https://doi.org/10.3758/s13428-021-01771-7').catch(() => setStatus('Couldn’t open the paper. Try again.'));
           }}>Sun, Luo, and Lee (2022)</Text>.
         </Text>
-        <Text style={styles.body}>Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.</Text>
+        <Text style={styles.body}>{t("Model-based screening for self-reflection. A qualified healthcare professional can provide a diagnosis.")}</Text>
         <View style={styles.navActions}>
           {([['support', 'Support'], ['privacy', 'Privacy policy'], ['terms', 'Terms of use']] as const).map(([path, label]) =>
             <Button key={path} secondary label={label} onPress={() => {
-              void Linking.openURL('https://www.stillpoint-ai.app/' + path).catch(() => setStatus('Couldn’t open the page. Try again.'));
+              void Linking.openURL('https://www.stillpoint-ai.app/' + path + '?lang=' + language).catch(() => setStatus('Couldn’t open the page. Try again.'));
             }} />)}
         </View>
         <Text style={styles.body}>© 2026 Symbiosis AI Corp.</Text>
       </> : screen === 'chat' ? <>
-        <Text style={styles.title}>Chat</Text>
+        <Text style={styles.title}>{t("Chat")}</Text>
         {accountId ? <>
           <View style={styles.chatBubble}>
-            <Text style={styles.body}>Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.</Text>
-            <Text style={styles.label}>How are you feeling today?</Text>
+            <Text style={styles.body}>{t("Hi, I’m Stillpoint. I can help you find a short questionnaire about anxiety, depression, or stress.")}</Text>
+            <Text style={styles.label}>{t("How are you feeling today?")}</Text>
           </View>
           <ChatComposer account={account} open={go} />
-        </> : <Text style={styles.body}>You need to be logged in to chat.</Text>}
+        </> : <Text style={styles.body}>{t("You need to be logged in to chat.")}</Text>}
       </> : screen === 'profile' ? <>
-        <Text style={styles.title}>Your profile</Text>
-        {onboarding && <Text style={styles.body}>{productDescription} Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.</Text>}
+        <Text style={styles.title}>{t("Your profile")}</Text>
+        {onboarding && <Text style={styles.body}>{t(productDescription)} {t('Save your date of birth, gender, and ethnicity to reuse compatible questionnaire answers.')}</Text>}
           {profileReady && <View style={styles.card}>
             <Input label="Name" value={profile.name} onChange={(name) => setProfile({ ...profile, name })} />
             <Input label="Date of birth (YYYY-MM-DD)" value={profile.birthDate} onChange={(birthDate) => setProfile({ ...profile, birthDate })} />
@@ -621,11 +651,11 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
             <Button secondary label="Retry loading profile" onPress={() => setProfileRetry((count) => count + 1)} />
           </> : !profileReady && <ActivityIndicator />}
         {!accountId ? canSignIn && <AuthForm /> : <>
-          <Text style={styles.heading}>Daily feelings</Text>
-          {profileReady && feelings.length === 0 && <Text style={styles.body}>Your saved feelings will appear here.</Text>}
+          <Text style={styles.heading}>{t("Daily feelings")}</Text>
+          {profileReady && feelings.length === 0 && <Text style={styles.body}>{t("Your saved feelings will appear here.")}</Text>}
           {feelings.map((entry) => <View key={entry.day} style={styles.card}>
-            <Text style={styles.label}>{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(entry.day))}</Text>
-            <Text style={styles.body}>{moods.find((item) => item.id === entry.mood)?.feeling}</Text>
+            <Text style={styles.label}>{new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(entry.day))}</Text>
+            <Text style={styles.body}>{t(moods.find((item) => item.id === entry.mood)?.feeling ?? '')}</Text>
             <Button secondary label="Delete entry" disabled={busy} onPress={() => {
               void action(async () => {
                 await privateRequest('feelings', 'DELETE', { day: entry.day });
@@ -651,16 +681,28 @@ function AuthenticatedApp() {
 
 const guest: Account = { accountId: null, getToken: async () => null };
 export default function App() {
-  return <SafeAreaProvider>
+  const [language, setLanguage] = useState<Language>('en');
+  useEffect(() => {
+    let active = true;
+    void SecureStore.getItemAsync('stillpoint-language').then((saved) => {
+      if (active && (saved === 'en' || saved === 'zh-CN')) setLanguage(saved);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  function selectLanguage(next: Language) {
+    setLanguage(next);
+    void SecureStore.setItemAsync('stillpoint-language', next).catch(() => {});
+  }
+  return <Locale.Provider value={language}><LanguageSetting.Provider value={selectLanguage}><SafeAreaProvider>
     {clerkKey ? <ClerkProvider publishableKey={clerkKey} tokenCache={tokenCache}><AuthenticatedApp /></ClerkProvider>
       : <Main account={guest} canSignIn={false} />}
-  </SafeAreaProvider>;
+  </SafeAreaProvider></LanguageSetting.Provider></Locale.Provider>;
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f5faff' },
   page: { padding: 18, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' },
-  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8 },
   navActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   researchLink: { color: '#235b87', textDecorationLine: 'underline' },
   chatBubble: { alignSelf: 'flex-start', maxWidth: '88%', gap: 8, backgroundColor: '#deeffc', borderRadius: 18, padding: 14, borderBottomLeftRadius: 5 },
