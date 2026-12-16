@@ -699,7 +699,31 @@ function renderResult(assessment, result, surveyId) {
     summary.append(breakdown);
   }
   title.textContent = assessment.title + ' result';
-  panel.replaceChildren(summary, element('p', 'Use this result as a starting point for reflection. If these feelings are affecting your daily life, consider discussing them with a qualified healthcare professional.'),
+  const guide = element('section', '', 'field');
+  guide.append(element('h2', 'What your result means'),
+    element('p', multiclass
+      ? 'The estimated severity is the category the model rated most likely. The dial adds the probabilities for moderate, severe, and extremely severe.'
+      : 'The percentage is the model’s estimate of how likely your answers are to fall in the moderate screening category.'));
+  if (accountSession) {
+    const identity = accountSession;
+    const explanation = notice('');
+    const explain = button('Explain my result', async () => {
+      explain.disabled = true;
+      explanation.textContent = 'Preparing your explanation…';
+      try {
+        const { explanation: reply } = await accountRequest('result-explanation', identity, 'POST', {
+          topic: assessment.id.split('_')[0], ...(multiclass ? { probabilities } : { positive: score }),
+        });
+        explanation.textContent = reply;
+        explain.hidden = true;
+      } catch {
+        explanation.textContent = 'An AI explanation is unavailable right now. You can still use the guide above.';
+        explain.disabled = false;
+      }
+    });
+    guide.append(element('p', 'Request an AI explanation using your score.'), explain, explanation);
+  }
+  panel.replaceChildren(summary, guide, element('p', 'Use this result as a starting point for reflection. If these feelings are affecting your daily life, consider discussing them with a qualified healthcare professional.'),
     button('Retake questionnaire', () => open(assessment)));
   title.focus();
   flow.scrollIntoView();

@@ -225,11 +225,14 @@ function AuthForm() {
   </View>;
 }
 
-function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | null }) {
+function Questionnaire({ id, profile, account }: { id: Assessment; profile: Profile | null; account: Account }) {
   const [survey, setSurvey] = useState<Definition>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<{ score: number; probabilities?: number[]; severity?: number }>();
+  const [explanation, setExplanation] = useState('');
+  const [explanationStatus, setExplanationStatus] = useState('');
+  const [explaining, setExplaining] = useState(false);
   const levels = ['Normal', 'Mild', 'Moderate', 'Severe', 'Extremely severe'];
   const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
   const [busy, setBusy] = useState(false);
@@ -304,6 +307,28 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
     }
   }
 
+  async function requestExplanation() {
+    if (!result || explaining) return;
+    setExplaining(true);
+    setExplanationStatus('Preparing your explanation…');
+    try {
+      const token = await account.getToken();
+      if (!token) throw new Error('Sign in to continue.');
+      const { explanation: reply } = await request<{ explanation: string }>('account/result-explanation', {
+        token, method: 'POST', data: {
+          topic: id.split('_')[0],
+          ...(result.probabilities ? { probabilities: result.probabilities } : { positive: result.score }),
+        },
+      });
+      setExplanation(reply);
+      setExplanationStatus('');
+    } catch {
+      setExplanationStatus('An AI explanation is unavailable right now. You can still use the guide above.');
+    } finally {
+      setExplaining(false);
+    }
+  }
+
   return <>
     <Text style={styles.title}>{assessment.title}</Text>
     {result !== undefined ? <View style={styles.hero}>
@@ -313,6 +338,16 @@ function Questionnaire({ id, profile }: { id: Assessment; profile: Profile | nul
       <Text style={styles.title}>{percent.format(result.score)}</Text>
       {result.probabilities?.map((value, index) =>
         <Text key={levels[index]} style={styles.body}>{levels[index]}: {percent.format(value)}</Text>)}
+      <Text accessibilityRole="header" style={styles.heading}>What your result means</Text>
+      <Text style={styles.body}>{result.probabilities
+        ? 'The estimated severity is the category the model rated most likely. The overall percentage adds the probabilities for moderate, severe, and extremely severe.'
+        : 'The percentage is the model’s estimate of how likely your answers are to fall in the moderate screening category.'}</Text>
+      {account.accountId && !explanation && <>
+        <Text style={styles.body}>Request an AI explanation using your score.</Text>
+        <Button label="Explain my result" disabled={explaining} onPress={() => { void requestExplanation(); }} />
+      </>}
+      {explanation && <Text style={styles.body} accessibilityLiveRegion="polite">{explanation}</Text>}
+      <Status text={explanationStatus} />
       <Text style={styles.body}>If these feelings affect your daily life, consider discussing them with a qualified healthcare professional.</Text>
     </View> : survey ? <>
       <Text style={styles.body}>Answer based on how you felt over the past week. Submitting sends your answers to the survey service.</Text>
@@ -605,7 +640,7 @@ function Main({ account, canSignIn }: { account: Account; canSignIn: boolean }) 
         </>}
         <Status text={status} />
       </> : accountId && savedProfile === undefined ? <ActivityIndicator />
-        : <Questionnaire key={screen} id={screen} profile={savedProfile ?? null} />}
+        : <Questionnaire key={screen} id={screen} profile={savedProfile ?? null} account={account} />}
     </ScrollView>
   </SafeAreaView>;
 }

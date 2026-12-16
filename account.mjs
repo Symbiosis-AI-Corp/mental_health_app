@@ -1,5 +1,5 @@
 import { ageFromBirthDate, regionFromEthnicity } from './public/profile-details.js';
-import { handleChat } from './chat.mjs';
+import { explainResult, handleChat } from './chat.mjs';
 
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY;
 const secretKey = process.env.CLERK_SECRET_KEY;
@@ -102,6 +102,7 @@ export async function handleAccount(request, path, readJson) {
     '/api/account/profile': ['GET', 'PUT', 'DELETE'],
     '/api/account/feelings': ['GET', 'PUT', 'DELETE'],
     '/api/account/chat': ['POST'],
+    '/api/account/result-explanation': ['POST'],
   };
   if (!routes[path]?.includes(request.method)) return [404, { message: 'Page not found.' }];
   if (!accountConfig.enabled) return [503, { message: 'Accounts are unavailable.' }];
@@ -112,6 +113,7 @@ export async function handleAccount(request, path, readJson) {
       : 'Sign in to continue.' }];
   }
   if (path === '/api/account/chat') return handleChat(id, await readJson(request, 52_000));
+  if (path === '/api/account/result-explanation') return explainResult(id, await readJson(request));
   const filter = { user_id: 'eq.' + id };
 
   if (path === '/api/account/profile') {

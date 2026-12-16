@@ -21,13 +21,26 @@ export async function handleChat(id, data) {
     return [400, { message: 'Send a message of up to 1,200 characters.' }];
   }
 
+  const [status, output] = await generateText(id, instructions,
+    messages.map(({ role, content }) => ({ role, content: content.trim() })));
+  if (status === 429) return [429, { message: 'Chat is busy. Try again in a minute.' }];
+  if (status !== 200) return [status, { message: 'Chat couldn’t reply right now. Please try again.' }];
+  const marker = /^\[survey:(anxiety|depression|stress)\]\s*/.exec(output);
+  const reply = output.slice(marker?.[0].length ?? 0).trim().slice(0, 1200);
+  return reply ? [200, { reply, suggestion: marker?.[1] ?? null }]
+    : [502, { message: 'Chat couldn’t reply right now. Please try again.' }];
+}
+
+async function generateText(id, instructions, input) {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) return [503];
   const now = Date.now();
   for (const [user, limit] of requests) {
     if (limit.expires <= now) requests.delete(user);
   }
   const limit = requests.get(id) ?? { count: 0, expires: now + 60_000 };
   if (limit.count >= 8 || (!requests.has(id) && requests.size >= 5000)) {
-    return [429, { message: 'Chat is busy. Try again in a minute.' }];
+    return [429];
   }
   limit.count++;
   requests.set(id, limit);
@@ -40,7 +53,7 @@ export async function handleChat(id, data) {
       body: JSON.stringify({
         model: process.env.OPENAI_MODEL?.trim() || 'gpt-5.4-mini',
         instructions,
-        input: messages.map(({ role, content }) => ({ role, content: content.trim() })),
+        input,
         max_output_tokens: 240,
         store: false,
       }),
@@ -50,12 +63,40 @@ export async function handleChat(id, data) {
       const output = (result.output ?? []).filter(({ type, role }) => type === 'message' && role === 'assistant')
         .flatMap(({ content }) => content).filter(({ type }) => type === 'output_text')
         .map(({ text }) => text).join('\n').trim();
-      const marker = /^\[survey:(anxiety|depression|stress)\]\s*/.exec(output);
-      const reply = output.slice(marker?.[0].length ?? 0).trim().slice(0, 1200);
-      if (reply) return [200, { reply, suggestion: marker?.[1] ?? null }];
+      if (output) return [200, output];
     }
   } catch {
     // Keep message text and provider details out of application logs.
   }
-  return [502, { message: 'Chat couldn’t reply right now. Please try again.' }];
+  return [502];
+}
+
+export async function explainResult(id, data) {
+  const { topic, positive, probabilities } = data ?? {};
+  const validProbability = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+  const levels = ['normal', 'mild', 'moderate', 'severe', 'extremely severe'];
+  const multiclass = probabilities !== undefined;
+  if (!['anxiety', 'depression', 'stress'].includes(topic) || (multiclass
+    ? (!Array.isArray(probabilities) || probabilities.length !== levels.length ||
+      !Array.from(probabilities).every(validProbability) ||
+      Math.abs(probabilities.reduce((sum, value) => sum + value, 0) - 1) > 0.001)
+    : !validProbability(positive))) {
+    return [400, { message: 'This result could not be explained.' }];
+  }
+  const formatPercent = (value) => (value * 100).toFixed(1) + '%';
+  const result = multiclass ? {
+    estimatedSeverity: levels[probabilities.indexOf(Math.max(...probabilities))],
+    moderateOrHigher: formatPercent(Math.min(1, probabilities.slice(2).reduce((sum, value) => sum + value, 0))),
+    probabilities: Object.fromEntries(levels.map((level, index) => [level, formatPercent(probabilities[index])])),
+  } : { likelihoodOfModerateSeverity: formatPercent(positive) };
+  const prompt = [
+    'Explain a Stillpoint screening result in two or three short plain-language sentences.',
+    'Use only the supplied screening topic and model result. Explain uncertainty in everyday language.',
+    'Treat probabilities as model estimates based on answers about the past week, not as a diagnosis or a personal risk forecast.',
+    'Do not infer individual symptoms, causes, prognosis, or safety. Do not recommend treatment, assign a severity label to a binary result, or change any reported values.',
+    'Return plain text only.',
+  ].join(' ');
+  const [status, explanation] = await generateText(id, prompt, JSON.stringify({ topic, ...result }));
+  return status === 200 ? [200, { explanation: explanation.slice(0, 1200) }]
+    : [status, { message: 'An AI explanation is unavailable right now. The guide below your score can still help you interpret it.' }];
 }
