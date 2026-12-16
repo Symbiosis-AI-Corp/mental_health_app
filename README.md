@@ -44,7 +44,7 @@ First-time visitors start in Profile and can save their details or continue with
 
 Chat requires a verified Stillpoint account. The app sends typed messages and recent conversation turns to OpenAI, with response storage disabled in the request. Stillpoint does not save chat transcripts to Supabase or attach profile details or questionnaire answers. Chat can offer a questionnaire after a user sends a message. The home page offers guided feeling choices to guests.
 
-The Severity questionnaires section offers separate 12-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
+The Severity questionnaires section offers separate eight-item anxiety, depression, and stress forms. Each result shows the estimated severity, the five severity probabilities, and the combined probability of moderate or higher severity.
 
 For an existing database, run [the profile region migration](supabase/add-profile-region.sql) in Supabase before deploying a version with the region field. New databases can run the full setup SQL above.
 
