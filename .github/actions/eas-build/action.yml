@@ -1,0 +1,44 @@
+name: Signed EAS build
+description: Build Stillpoint and optionally upload it to the platform testing track
+inputs:
+  platform:
+    description: Android or iOS
+    required: true
+  submit_to_testing:
+    description: Whether to upload the build to the testing track
+    required: true
+  expo_token:
+    description: Expo access token from the release environment
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check EAS release configuration
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        EXPO_TOKEN: ${{ inputs.expo_token }}
+      run: |
+        test -n "$EXPO_TOKEN" || { echo 'Set EXPO_TOKEN in the mobile-release environment.'; exit 1; }
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: apps/mobile/package-lock.json
+    - run: npm ci
+      shell: bash
+      working-directory: apps/mobile
+    - name: Build with EAS
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        EXPO_TOKEN: ${{ inputs.expo_token }}
+        PLATFORM: ${{ inputs.platform }}
+        SUBMIT_TO_TESTING: ${{ inputs.submit_to_testing }}
+      run: |
+        node -e 'if (!require("./app.json").expo.extra?.eas?.projectId) throw Error("Link the existing Expo project and commit its EAS project ID.")'
+        args=(build --platform "$PLATFORM" --profile production --non-interactive --wait)
+        if [[ "$SUBMIT_TO_TESTING" == true ]]; then
+          args+=(--auto-submit-with-profile=testing)
+        fi
+        npx --yes eas-cli@28.0.0 "${args[@]}"

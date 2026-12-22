@@ -18,7 +18,18 @@ jobs:
 
   release:
     needs: checks
-    uses: ./.github/workflows/eas-build.yml
-    with:
-      platform: android
-      submit_to_testing: ${{ inputs.submit_to_testing }}
+    if: github.ref == 'refs/heads/main' && vars.EAS_BUILD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: mobile-release
+    concurrency:
+      group: mobile-release-android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/eas-build
+        with:
+          platform: android
+          submit_to_testing: ${{ inputs.submit_to_testing }}
+          expo_token: ${{ secrets.EXPO_TOKEN }}
