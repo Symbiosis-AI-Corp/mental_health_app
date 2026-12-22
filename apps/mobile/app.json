@@ -1,7 +1,9 @@
 {
   "expo": {
     "name": "Stillpoint",
-    "slug": "stillpoint",
+    "slug": "stillpoint-ai",
+    "owner": "bilyhsun",
+    "extra": { "eas": { "projectId": "f89cb8a4-61ea-4849-a1e1-f662d29e41de" } },
     "scheme": "stillpoint",
     "version": "0.1.0",
     "platforms": ["android", "ios"],
