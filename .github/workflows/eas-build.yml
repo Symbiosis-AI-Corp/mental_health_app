@@ -1,0 +1,53 @@
+name: Signed EAS build
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      submit_to_testing:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && vars.EAS_BUILD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: mobile-release
+    concurrency:
+      group: mobile-release-${{ inputs.platform }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - name: Check EAS release configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN" || { echo 'Set EXPO_TOKEN in the mobile-release environment.'; exit 1; }
+          node -e 'if (!require("./app.json").expo.extra?.eas?.projectId) throw Error("Link the existing Expo project and commit its EAS project ID.")'
+      - name: Build with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ inputs.platform }}
+          SUBMIT_TO_TESTING: ${{ inputs.submit_to_testing }}
+        run: |
+          args=(build --platform "$PLATFORM" --profile production --non-interactive --wait)
+          if [[ "$SUBMIT_TO_TESTING" == true ]]; then
+            args+=(--auto-submit-with-profile=testing)
+          fi
+          npx --yes eas-cli@28.0.0 "${args[@]}"

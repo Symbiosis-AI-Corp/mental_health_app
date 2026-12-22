@@ -1,11 +1,11 @@
-name: CI and mobile builds
+name: CI and Expo checks
 
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,32 +30,10 @@ jobs:
             apps/mobile/package-lock.json
       - run: npm ci
       - run: npm run check
+      - run: npm run smoke
       - run: npm ci
         working-directory: apps/mobile
       - run: npm run typecheck
         working-directory: apps/mobile
       - run: npm run export
         working-directory: apps/mobile
-
-  build:
-    name: EAS production build
-    needs: checks
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.EAS_BUILD_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
-      - run: npm ci
-        working-directory: apps/mobile
-      - name: Build Android and iOS
-        working-directory: apps/mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@28.0.0 build --platform all --profile production --non-interactive --wait

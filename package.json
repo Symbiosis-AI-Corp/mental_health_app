@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.9" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "check": "node --check server.mjs && node --check account.mjs && node --check api/index.mjs && node --check public/app.js && node --check public/account.js"
   },
   "dependencies": { "@clerk/backend": "2.33.7" }

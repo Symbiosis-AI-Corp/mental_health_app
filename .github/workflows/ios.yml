@@ -1,0 +1,24 @@
+name: Build iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit_to_testing:
+        description: Upload the signed build to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/mobile.yml
+
+  release:
+    needs: checks
+    uses: ./.github/workflows/eas-build.yml
+    with:
+      platform: ios
+      submit_to_testing: ${{ inputs.submit_to_testing }}
